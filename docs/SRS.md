@@ -3,7 +3,7 @@
 > **Tên dự án:** HighwayGuard AI — Hệ thống giám sát an toàn giao thông và cảnh báo nguy cơ va chạm sớm trên cao tốc (**Forward Collision Warning — FCW**)  
 > **Học phần:** Hệ thống Giao thông Thông minh (ITS)  
 > **Phiên bản tài liệu:** `1.0.0`  
-> **Ngày cập nhật:** `2026-12-14`  
+> **Ngày cập nhật:** `2026-12-25`  
 > **Tài liệu liên quan:** [Đề cương dự án (`proposal.md`)](../proposal.md) | [Hướng dẫn sử dụng (`README.md`)](../README.md)
 
 ---
@@ -254,5 +254,4 @@ CREATE INDEX IF NOT EXISTS idx_alert_events_level
 | **FR-19, FR-21** | `src/eval/kitti.py`, `src/eval/dashcam.py`, `src/eval/report.py`, `src/eval/cli.py` | `tests/test_eval_week4.py` | Đã hoàn thành & Pass |
 | **FR-20** | `src/eval/kitti.py`, `src/eval/report.py`, `src/eval/cli.py` | `tests/test_depth_week5.py` | Đã hoàn thành & Pass |
 | **NFR-06, NFR-07, NFR-08, NFR-09, NFR-10** | Toàn bộ `src/`, `.github/workflows/ci.yml` | Toàn bộ `tests/` (**unit tests offline CPU + GitHub Actions CI Python 3.10/3.11**) | Đã xác minh tự động |
-| **NFR-01, NFR-03, NFR-04** | `src/core/`, `src/eval/` | Thực nghiệm KITTI (`200` mẫu / `527` xe: **`MAE = 3.05 m`** $\le 3.5\text{ m}$) & Highway Dashcam GPU `CUDA` (`2.704` frames: **`42.63 FPS`** $\ge 20\text{ FPS}$, **`100.00%` Lead Stability**, `0` ID switches) | **Đã đạt (PASS)** |
-| **NFR-05** | `src/core/alerts.py`, `src/eval/dashcam.py` | Logic đo `FPR` & chống báo giả xác minh qua `tests/test_eval_week4.py` & `tests/test_core_week2.py`; sẵn sàng đo thực tế qua `--safe-videos` | Đã kiểm thử logic (tùy chọn đo thêm safe-clip) |
+| **NFR-01, NFR-03, NFR-04, NFR-05** | `src/core/`, `src/eval/` | Thực nghiệm KITTI (`200` mẫu / `527` xe, chế độ `oracle`: **`MAE = 3.05 m`** $\le 3.5\text{ m}$) & Highway Dashcam GPU `CUDA` (`3` clip / `3.012` frames, có `Safe: demo3`: **`34.83 FPS`** $\ge 20\text{ FPS}$, **`99.54%` Lead Stability**, **`FPR = 0.00%`** $< 5\%$) | **Đã đạt toàn bộ (PASS)** |

@@ -172,17 +172,19 @@ Kết quả thực nghiệm ở chế độ `oracle` (`python -m src.eval.cli ki
 
 > **Nhận xét định lượng:** Chế độ `Pinhole HEIGHT` giảm sai số `MAE` **61.3%** so với `WIDTH` (`3.05 m` so với `7.88 m`) và đạt mục tiêu đề cương ($\le 3.50\text{ m}$), khẳng định chiều cao khung bao ít bị biến dạng hơn chiều rộng khi phương tiện di chuyển lệch góc nhìn. Độ lệch âm nhẹ (`Bias = -2.95 m`) cho thấy mô hình có xu hướng ước lượng an toàn (bảo thủ) — phù hợp với bài toán cảnh báo sớm FCW.
 
-### 2. Benchmark hiệu năng trên video Highway Dashcam (`1280×720`, GPU `CUDA`)
-Kết quả chạy thực tế `python -m src.eval.cli dashcam` trên 2 clip kịch bản nguy hiểm thực tế (`2.704` khung hình):
-- **Overall Average FPS:** **`42.63 FPS`** (mục tiêu $\ge 20\text{ FPS}$ — **PASS**)
-- **Overall Lead Track Stability:** **`100.00%`** (`0 ID Switches` trên `982` lead frames, mục tiêu $\ge 90\%$ — **PASS**)
+### 2. Benchmark hiệu năng & độ tin cậy trên video Highway Dashcam (`1280×720`, GPU `CUDA`)
+Kết quả chạy thực tế `python -m src.eval.cli dashcam` trên **3 clip cao tốc** gồm 2 clip tình huống nguy hiểm (`demo`, `demo2`) và 1 clip lái xe bình thường (`Safe: demo3`, tổng **`3.012` khung hình**):
+- **Overall Average FPS:** **`34.83 FPS`** (mục tiêu $\ge 20\text{ FPS}$ — **PASS**)
+- **Overall Lead Track Stability:** **`99.54%`** (`5 ID Switches` trên `1.091` lead frames, mục tiêu $\ge 90\%$ — **PASS**)
+- **Overall Safe-Clip False Positive Rate (FPR):** **`0.00%`** (`0` khung cảnh báo `DANGER` giả trên `308` khung hình an toàn, mục tiêu $< 5\%$ — **PASS**)
 
-| Kịch bản | Thiết bị | Frames | Avg FPS | Infer (ms) | Lead Frames | ID Switches | Lead Stability | Danger Frames | Min Dist (m) | Min TTC (s) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `demo` | `cuda` | `1500` | `42.10` | `18.64` | `223` | `0` | `100.00%` | `165` | `2.77` | `0.95` |
-| `demo2` | `cuda` | `1204` | `43.32` | `18.28` | `759` | `0` | `100.00%` | `254` | `2.70` | `2.18` |
+| Kịch bản | Safe Clip | Thiết bị | Frames | Avg FPS | Infer (ms) | Lead Frames | ID Switches | Stability (%) | Danger Frames | FPR (%) | Min Dist (m) | Min TTC (s) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `demo` | No | `cuda` | `1500` | `31.98` | `25.54` | `223` | `0` | `100.00%` | `165` | `—` | `2.77` | `0.95` |
+| `demo2` | No | `cuda` | `1204` | `38.40` | `20.62` | `759` | `0` | `100.00%` | `254` | `—` | `2.70` | `2.18` |
+| `Safe: demo3` | Yes | `cuda` | `308` | `37.52` | `21.09` | `109` | `5` | `95.41%` | `0` | **`0.00%`** | `12.56` | `0.97` |
 
-*(Ghi chú: 2 clip trên đều thuộc nhóm tình huống có nguy cơ va chạm thực tế; khi cần đo thêm `False Positive Rate` trên clip lái xe bình thường, truyền thêm cờ `--safe-videos <clip_an_toan.mp4>`.)*
+*(Ghi chú: Trên clip an toàn `Safe: demo3`, dù xuất hiện khoảnh khắc `Min TTC = 0.97 s` thoáng qua, cơ chế `Debounce` 3 khung hình liên tiếp đã chặn hoàn toàn cảnh báo `DANGER` giả, đạt `FPR = 0.00%`.)*
 
 - **Thư mục Video Demo đầy đủ (Google Drive):** [Xem bộ video demo HighwayGuard AI](https://drive.google.com/drive/folders/1XFgELMmeIXPkreVTIpJUizA0rFpeZT9d?usp=sharing)
 
