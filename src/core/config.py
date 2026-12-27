@@ -307,6 +307,48 @@ class AlertThresholds:
 
 
 @dataclass(frozen=True)
+class AudioAlertConfig:
+    """Validated parameters for synthesized ADAS/FCW warning and danger beep audio."""
+
+    sample_rate_hz: int = 22050
+    warning_freq_hz: float = 880.0
+    danger_freq_hz: float = 1320.0
+    volume: float = 0.65
+    warning_repeat_sec: float = 2.5
+    danger_repeat_sec: float = 1.2
+
+    def __post_init__(self) -> None:
+        sr = _require_positive_int(self.sample_rate_hz, "sample_rate_hz")
+        if not (8000 <= sr <= 48000):
+            raise ConfigValidationError(f"sample_rate_hz must be in [8000, 48000], got {sr}.")
+
+        w_freq = _require_finite_float(self.warning_freq_hz, "warning_freq_hz")
+        if not (200.0 <= w_freq <= 6000.0):
+            raise ConfigValidationError(f"warning_freq_hz must be in [200.0, 6000.0], got {w_freq}.")
+        object.__setattr__(self, "warning_freq_hz", w_freq)
+
+        d_freq = _require_finite_float(self.danger_freq_hz, "danger_freq_hz")
+        if not (200.0 <= d_freq <= 6000.0):
+            raise ConfigValidationError(f"danger_freq_hz must be in [200.0, 6000.0], got {d_freq}.")
+        object.__setattr__(self, "danger_freq_hz", d_freq)
+
+        vol = _require_finite_float(self.volume, "volume")
+        if not (0.0 < vol <= 1.0):
+            raise ConfigValidationError(f"volume must be in (0.0, 1.0], got {vol}.")
+        object.__setattr__(self, "volume", vol)
+
+        w_rep = _require_finite_float(self.warning_repeat_sec, "warning_repeat_sec")
+        if w_rep <= 0.0:
+            raise ConfigValidationError(f"warning_repeat_sec must be > 0, got {w_rep}.")
+        object.__setattr__(self, "warning_repeat_sec", w_rep)
+
+        d_rep = _require_finite_float(self.danger_repeat_sec, "danger_repeat_sec")
+        if d_rep <= 0.0:
+            raise ConfigValidationError(f"danger_repeat_sec must be > 0, got {d_rep}.")
+        object.__setattr__(self, "danger_repeat_sec", d_rep)
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     """Validated configuration parameters for detection, tracking, ROI, kinematics, and resizing."""
 
@@ -336,6 +378,9 @@ class PipelineConfig:
     depth_model_id: str = DEFAULT_DEPTH_MODEL_ID
     depth_core_crop_ratio: float = 0.50
     depth_stride: int = 1
+    enable_alert_overlay: bool = True
+    enable_audio_alerts: bool = True
+    audio_config: AudioAlertConfig = field(default_factory=AudioAlertConfig)
 
     def __post_init__(self) -> None:
         if not isinstance(self.model_path, str) or not self.model_path.strip():
@@ -403,3 +448,15 @@ class PipelineConfig:
             )
         object.__setattr__(self, "depth_core_crop_ratio", crop_ratio)
         _require_positive_int(self.depth_stride, "depth_stride")
+        if not isinstance(self.enable_alert_overlay, bool):
+            raise ConfigValidationError(
+                f"enable_alert_overlay must be a bool, got {self.enable_alert_overlay!r}."
+            )
+        if not isinstance(self.enable_audio_alerts, bool):
+            raise ConfigValidationError(
+                f"enable_audio_alerts must be a bool, got {self.enable_audio_alerts!r}."
+            )
+        if not isinstance(self.audio_config, AudioAlertConfig):
+            raise ConfigValidationError(
+                f"audio_config must be an AudioAlertConfig instance, got {self.audio_config!r}."
+            )

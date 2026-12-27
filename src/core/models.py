@@ -318,6 +318,9 @@ class VideoRunSummary:
     warning_frames: int = 0
     danger_frames: int = 0
     alert_events_count: int = 0
+    audio_cues_count: int = 0
+    audio_muxed: bool = False
+    audio_mux_note: Optional[str] = None
 
 
 @runtime_checkable

@@ -98,6 +98,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Run depth model every N frames and reuse cached depth map in between (default: 1).",
     )
     parser.add_argument(
+        "--alert-overlay",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable/disable visual alert border, top banner, and risk-colored ROI/lead highlight (default: enabled).",
+    )
+    parser.add_argument(
+        "--audio-alerts",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable/disable synthesized warning/danger beep audio track muxing into --output MP4 (default: enabled).",
+    )
+    parser.add_argument(
         "--max-frames",
         type=int,
         default=None,
@@ -129,6 +141,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             depth_model_id=args.depth_model,
             depth_core_crop_ratio=args.depth_crop_ratio,
             depth_stride=args.depth_stride,
+            enable_alert_overlay=bool(args.alert_overlay),
+            enable_audio_alerts=bool(args.audio_alerts),
         )
         if (
             config.distance_method == DistanceMethod.DEPTH_ANYTHING
@@ -143,6 +157,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         input_path = Path(args.input)
         if args.output is not None:
+            if "\x00" in str(args.output):
+                raise VideoIOError("output path must not contain null bytes.")
+            if Path(args.output).is_symlink():
+                raise VideoIOError(f"output path must not be a symlink: {args.output}")
             validate_output_video_path(input_path, args.output)
 
         # Fail fast on missing or unreadable streams before loading heavy YOLO weights
@@ -177,10 +195,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f"| lead_frames={summary.frames_with_lead_vehicle} "
         f"| warning_frames={summary.warning_frames} "
         f"| danger_frames={summary.danger_frames} "
-        f"| alerts={summary.alert_events_count}"
+        f"| alerts={summary.alert_events_count} "
+        f"| audio_cues={summary.audio_cues_count} "
+        f"| audio_muxed={summary.audio_muxed}"
     )
     if summary.output_path is not None:
         print(f"Annotated video saved to: {summary.output_path}")
+        if summary.audio_mux_note:
+            print(f"Audio mux note: {summary.audio_mux_note}")
     return 0
 
 
