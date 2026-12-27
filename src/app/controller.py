@@ -15,6 +15,7 @@ import uuid
 
 import numpy as np
 
+from src.core.audio import AudioCueScheduler, AudioMuxResult, mux_audio_into_mp4
 from src.core.config import (
     DEFAULT_DEPTH_MODEL_ID,
     METRIC_DEPTH_MODELS,
@@ -84,6 +85,8 @@ class DashboardSettings:
     depth_core_crop_ratio: float = 0.50
     depth_stride: int = 1
     export_annotated_video: bool = False
+    enable_alert_overlay: bool = True
+    enable_audio_alerts: bool = True
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,9 @@ class SessionRunResult:
     saved_events: tuple[StoredAlertRecord, ...]
     telemetry: tuple[FrameTelemetryPoint, ...]
     output_video_path: Optional[str] = None
+    audio_cues_count: int = 0
+    audio_muxed: bool = False
+    audio_mux_note: Optional[str] = None
 
 
 def _require_unit_ratio(value: object, name: str, *, allow_zero: bool = True) -> float:
@@ -309,6 +315,14 @@ def build_pipeline_config(
         raise ConfigValidationError(
             f"export_annotated_video must be a bool, got {settings.export_annotated_video!r}."
         )
+    if not isinstance(settings.enable_alert_overlay, bool):
+        raise ConfigValidationError(
+            f"enable_alert_overlay must be a bool, got {settings.enable_alert_overlay!r}."
+        )
+    if not isinstance(settings.enable_audio_alerts, bool):
+        raise ConfigValidationError(
+            f"enable_audio_alerts must be a bool, got {settings.enable_audio_alerts!r}."
+        )
     config = PipelineConfig(
         model_path=safe_model_path,
         device=settings.device,
@@ -322,6 +336,8 @@ def build_pipeline_config(
         depth_model_id=settings.depth_model_id,
         depth_core_crop_ratio=settings.depth_core_crop_ratio,
         depth_stride=settings.depth_stride,
+        enable_alert_overlay=settings.enable_alert_overlay,
+        enable_audio_alerts=settings.enable_audio_alerts,
     )
     if (
         config.distance_method == DistanceMethod.DEPTH_ANYTHING
@@ -542,6 +558,12 @@ class DashboardSessionRunner:
         self._store = store
         self._detector = detector
         self._depth_estimator = depth_estimator
+        self._last_audio_mux_result: Optional[AudioMuxResult] = None
+
+    @property
+    def last_audio_mux_result(self) -> Optional[AudioMuxResult]:
+        """Return the post-run MP4 audio muxing outcome from the most recent video stream."""
+        return self._last_audio_mux_result
 
     def _validate_run_inputs(
         self,
@@ -606,12 +628,20 @@ class DashboardSessionRunner:
     ) -> Iterator[
         tuple[FrameAnalysisResult, np.ndarray, Optional[StoredAlertRecord], FrameTelemetryPoint]
     ]:
+        self._last_audio_mux_result = None
         writer_opened = False
         frames_written = 0
         failed = False
+        source_fps = 30.0
+        audio_scheduler: Optional[AudioCueScheduler] = (
+            AudioCueScheduler(self._config.audio_config)
+            if (output_video_path is not None and self._config.enable_audio_alerts)
+            else None
+        )
         try:
             with contextlib.ExitStack() as stack:
                 reader = stack.enter_context(VideoReader(video_path))
+                source_fps = reader.fps
                 if self._detector is not None:
                     reset_fn = getattr(self._detector, "reset", None)
                     if callable(reset_fn):
@@ -671,11 +701,14 @@ class DashboardSessionRunner:
                         )
 
                     kin = result.lead_kinematics
+                    frame_level = kin.alert_level if kin is not None else AlertLevel.SAFE
+                    if audio_scheduler is not None:
+                        audio_scheduler.update(frame_level, timestamp_sec)
                     telemetry = FrameTelemetryPoint(
                         frame_index=frame_idx,
                         timestamp_sec=timestamp_sec,
                         fps=result.fps,
-                        alert_level=kin.alert_level if kin is not None else AlertLevel.SAFE,
+                        alert_level=frame_level,
                         smoothed_distance_m=kin.smoothed_distance_m if kin is not None else None,
                         ttc_sec=kin.ttc_sec if kin is not None else None,
                         left_count=result.density.left,
@@ -684,7 +717,9 @@ class DashboardSessionRunner:
                     )
                     processed += 1
                     yield (result, annotated, saved_record, telemetry)
-        except Exception:
+        except GeneratorExit:
+            raise
+        except BaseException:
             failed = True
             raise
         finally:
@@ -696,6 +731,40 @@ class DashboardSessionRunner:
                         output_video_path.unlink()
                 except OSError:
                     pass
+            elif (
+                output_video_path is not None
+                and writer_opened
+                and not failed
+                and frames_written > 0
+                and audio_scheduler is not None
+                and output_video_path.is_file()
+                and output_video_path.stat().st_size > 0
+            ):
+                recorded_cues = audio_scheduler.cues
+                if recorded_cues:
+                    effective_fps = source_fps if (1.0 <= source_fps <= 240.0) else 30.0
+                    duration_sec = max(frames_written / effective_fps, 0.1)
+                    try:
+                        self._last_audio_mux_result = mux_audio_into_mp4(
+                            output_video_path.resolve(),
+                            recorded_cues,
+                            duration_sec=duration_sec,
+                            config=self._config.audio_config,
+                        )
+                    except (VideoIOError, ValueError, OSError):
+                        self._last_audio_mux_result = AudioMuxResult(
+                            muxed=False,
+                            output_path=str(output_video_path),
+                            cues_count=len(recorded_cues),
+                            fallback_reason="Audio muxing failed safely; kept silent MP4.",
+                        )
+                else:
+                    self._last_audio_mux_result = AudioMuxResult(
+                        muxed=False,
+                        output_path=str(output_video_path),
+                        cues_count=0,
+                        fallback_reason=None,
+                    )
 
     def run_video(
         self,
@@ -753,6 +822,7 @@ class DashboardSessionRunner:
 
         elapsed = max(time.perf_counter() - start_time, 1e-6)
         avg_fps = total_frames / elapsed if total_frames > 0 else 0.0
+        mux_res = self._last_audio_mux_result
 
         return SessionRunResult(
             session_id=safe_session,
@@ -764,4 +834,7 @@ class DashboardSessionRunner:
             saved_events=tuple(saved_events),
             telemetry=tuple(telemetry_points),
             output_video_path=str(safe_output_path) if safe_output_path is not None else None,
+            audio_cues_count=mux_res.cues_count if mux_res is not None else 0,
+            audio_muxed=mux_res.muxed if mux_res is not None else False,
+            audio_mux_note=mux_res.fallback_reason if mux_res is not None else None,
         )
