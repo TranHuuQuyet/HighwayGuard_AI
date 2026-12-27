@@ -12,8 +12,8 @@
 - **Nhận diện & Theo dõi phương tiện:** Phát hiện các lớp `car`, `truck`, `bus`, `motorcycle` bằng `YOLO11s` kết hợp `BoT-SORT` (có Camera Motion Compensation chống rung lắc camera).
 - **Lọc làn đường mục tiêu:** Sử dụng vùng quan tâm hình thang (`supervision.PolygonZone`) để chọn phương tiện phía trước cùng làn gần nhất (`lead_vehicle`).
 - **Ước lượng khoảng cách & Động học:** Tính khoảng cách bằng hình học Pinhole (`HEIGHT` / `WIDTH`) hoặc tùy chọn **Depth Anything V2 Small**, làm mượt tín hiệu bằng **1D Kalman Filter** hoặc **EMA**, ước lượng vận tốc tiếp cận $v_{rel}$ trên cửa sổ trượt và thời gian dự kiến va chạm (**TTC**).
-- **Cảnh báo rủi ro 3 mức:** Phân loại `SAFE` / `WARNING` / `DANGER` theo điều kiện kết hợp `OR` (khoảng cách hoặc TTC), tích hợp **debounce** chống báo động giả và **event cooldown** chống spam nhật ký.
-- **Lưu trữ & Web Dashboard (`src/storage/`, `src/app/`):** Giao diện web `Streamlit` cho phép tải video hoặc chọn clip mẫu, chỉnh tham số camera/ROI/ngưỡng cảnh báo, chuyển đổi `Pinhole` / `Depth Anything V2`, xuất & tải trực tiếp video `.mp4` đã gắn nhãn, theo dõi biểu đồ động học & mật độ 3 vùng (trái / giữa / phải), xem lại sự kiện kèm snapshot từ `SQLite` và xuất báo cáo `CSV`.
+- **Cảnh báo rủi ro 3 mức (Thị giác & Âm thanh):** Phân loại `SAFE` / `WARNING` / `DANGER` theo điều kiện kết hợp `OR` (khoảng cách hoặc TTC), tích hợp **debounce** chống báo động giả và **event cooldown** chống spam nhật ký; đổi màu động xe mục tiêu & vùng ROI (`SAFE` xanh cyan, `WARNING` vàng cam, `DANGER` đỏ), hiển thị **viền cảnh báo** (tĩnh ở `WARNING`, nhấp nháy ~2 Hz ở `DANGER`) + **banner mép trên**, kèm âm thanh tổng hợp thuần Python (`WARNING`: 1 tiếng bíp `880 Hz`, `DANGER`: 3 tiếng *"bíp-bíp-bíp"* `1320 Hz`) có thể **bật/tắt độc lập**.
+- **Lưu trữ & Web Dashboard (`src/storage/`, `src/app/`):** Giao diện web `Streamlit` cho phép tải video hoặc chọn clip mẫu, chỉnh tham số camera/ROI/ngưỡng cảnh báo, chuyển đổi `Pinhole` / `Depth Anything V2`, bật/tắt **viền & banner cảnh báo** và **âm thanh bíp trực tiếp** trên trình duyệt (kèm `st.toast`), xuất & tải trực tiếp video `.mp4` đã gắn nhãn **có nhúng track âm thanh cảnh báo** (tự fallback về `.mp4` im lặng nếu máy chưa cài `ffmpeg`), theo dõi biểu đồ động học & mật độ 3 vùng (trái / giữa / phải), xem lại sự kiện kèm snapshot từ `SQLite` và xuất báo cáo `CSV`.
 - **Bộ đánh giá định lượng (`src/eval/`):** Đo sai số khoảng cách `MAE` / `RMSE` / `Median AE` trên tập con **KITTI 3D Object Detection** (đối chiếu LiDAR ground truth `5–40 m`, so sánh `HEIGHT` vs `WIDTH`) và đo `FPS`, `ID Switch`, độ ổn định track, `False Positive Rate` trên video dashcam cao tốc.
 
 ## Cấu trúc thư mục
@@ -28,7 +28,7 @@
 ├── pyproject.toml               # Cấu hình gói Python & pytest
 ├── requirements.txt             # Danh sách thư viện phụ thuộc
 ├── src/
-│   ├── core/                    # Lõi xử lý độc lập UI (detect, track, ROI, Pinhole, Kalman/EMA, TTC, alerts, CLI)
+│   ├── core/                    # Lõi xử lý độc lập UI (detect, track, ROI, Pinhole, Depth, Kalman/EMA, TTC, alerts, audio, CLI)
 │   ├── storage/                 # Lưu trữ SQLite, lưu ảnh JPEG snapshot & xuất CSV an toàn
 │   ├── app/                     # Controller tách UI và giao diện Web Dashboard (Streamlit)
 │   └── eval/                    # Đánh giá định lượng (KITTI LiDAR MAE, Dashcam FPS/ID Switch/FPR, Report/CLI)
@@ -52,6 +52,13 @@ pip install -r requirements.txt
 > pip install -e ".[depth]"
 > # hoặc: pip install "transformers>=4.45.0" "pillow>=10.0.0"
 > ```
+>
+> **Tùy chọn nhúng âm thanh cảnh báo vào file `.mp4` xuất ra (`SPEC-007`):** Hệ thống tự dò `ffmpeg` trong `PATH` hệ thống; nếu máy chưa cài `ffmpeg` (hoặc muốn dùng bản đóng gói đa nền tảng không cần cài hệ thống), cài thêm optional extra:
+> ```bash
+> pip install -e ".[audio]"
+> # hoặc cài ffmpeg hệ thống (macOS: brew install ffmpeg | Ubuntu: sudo apt install ffmpeg)
+> ```
+> *(Nếu không có `ffmpeg`, hệ thống vẫn xuất bình thường file `.mp4` gắn nhãn im lặng và phát âm thanh bíp trực tiếp trên Web Dashboard mà không báo lỗi.)*
 
 ## Hướng dẫn sử dụng
 
@@ -77,7 +84,7 @@ python -m src.core.cli \
   --smoother kalman \
   --no-display
 ```
-Các cờ bổ sung được hỗ trợ trên CLI: `--pinhole-mode {height,width}`, `--smoother {kalman,ema}`, `--distance-method {pinhole,depth_anything}`, `--depth-model <metric_id>`, `--depth-crop-ratio <0..1>`, `--depth-stride <N>`.
+Các cờ bổ sung được hỗ trợ trên CLI: `--pinhole-mode {height,width}`, `--smoother {kalman,ema}`, `--distance-method {pinhole,depth_anything}`, `--depth-model <metric_id>`, `--depth-crop-ratio <0..1>`, `--depth-stride <N>`, `--alert-overlay` / `--no-alert-overlay`, `--audio-alerts` / `--no-audio-alerts`.
 
 ### 2. Chạy giao diện Web Dashboard (Streamlit)
 ```bash
@@ -85,7 +92,7 @@ streamlit run src/app/dashboard.py
 ```
 - Đặt các clip mẫu vào `data/samples/` (`.mp4`, `.avi`, `.mov`, `.mkv`) hoặc upload trực tiếp trên thanh sidebar.
 - Nếu sử dụng trọng số YOLO tự huấn luyện, đặt file `.pt` vào thư mục `models/`.
-- Trên thanh sidebar, có thể chọn `Distance Method` (`pinhole` hoặc `depth_anything` với các checkpoint metric outdoor) và tick **Export Annotated Video (.mp4)** để tự động lưu và tải video kết quả trực tiếp từ `outputs/videos/`.
+- Trên thanh sidebar, có thể chọn `Distance Method` (`pinhole` hoặc `depth_anything` với các checkpoint metric outdoor), bật/tắt **Enable Alert Border & Banner** và **Enable Audio Alerts (Beep)**, và tick **Export Annotated Video (.mp4)** để tự động lưu và tải video kết quả (kèm track âm thanh bíp nếu có `ffmpeg`) trực tiếp từ `outputs/videos/`.
 - Nhật ký sự kiện cảnh báo và ảnh snapshot được lưu tại `outputs/highwayguard_alerts.db` và `outputs/snapshots/`.
 
 ### 3. Chạy bộ đánh giá định lượng & Benchmark (`src/eval/`)
@@ -149,7 +156,7 @@ models/                          # (Tùy chọn) Đặt file trọng số .pt c�
 - **Video Highway Dashcam:** Chuẩn bị 3–5 đoạn dashcam đường cao tốc ban ngày (đường thoáng, phanh gấp, tạt đầu, đường đông) đặt vào `data/samples/`.
 
 ### 5. Chạy bộ kiểm thử tự động (Offline CPU)
-Toàn bộ **97 unit tests** (`tests/test_core_week1.py` → `tests/test_upgrades_week6.py`) chạy hoàn toàn offline trên CPU (không cần GPU, kết nối mạng hay tải trọng số):
+Toàn bộ **106 unit tests** (`tests/test_core_week1.py` → `tests/test_alerts_output_week7.py`) chạy hoàn toàn offline trên CPU (không cần GPU, kết nối mạng, `ffmpeg` hay tải trọng số):
 ```bash
 pytest tests/ -v
 ```
