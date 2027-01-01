@@ -23,6 +23,9 @@ depth = [
     "transformers>=4.45.0",
     "pillow>=10.0.0",
 ]
+audio = [
+    "imageio-ffmpeg>=0.5.1,<1.0",
+]
 dev = [
     "pytest>=8.0.0",
     "tomli>=2.0.0; python_version < '3.11'",

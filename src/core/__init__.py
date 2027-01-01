@@ -1,6 +1,16 @@
 """Core UI-agnostic vision and kinematics pipeline for HighwayGuard AI."""
 
 from src.core.alerts import CollisionAlertEngine
+from src.core.audio import (
+    AudioCue,
+    AudioCueScheduler,
+    AudioMuxResult,
+    discover_ffmpeg_binary,
+    mux_audio_into_mp4,
+    render_audio_track_wav,
+    synthesize_beep_pcm,
+    synthesize_beep_wav_bytes,
+)
 from src.core.config import (
     ALLOWED_DEPTH_MODELS,
     DEFAULT_DEPTH_MODEL_ID,
@@ -8,6 +18,7 @@ from src.core.config import (
     METRIC_DEPTH_MODELS,
     RELATIVE_DEPTH_MODELS,
     AlertThresholds,
+    AudioAlertConfig,
     CameraConfig,
     ConfigValidationError,
     PipelineConfig,
@@ -52,6 +63,10 @@ __all__ = [
     "AlertEvent",
     "AlertLevel",
     "AlertThresholds",
+    "AudioAlertConfig",
+    "AudioCue",
+    "AudioCueScheduler",
+    "AudioMuxResult",
     "BoundingBox",
     "COCO_VEHICLE_CLASSES",
     "CameraConfig",
@@ -86,10 +101,15 @@ __all__ = [
     "VideoWriter",
     "YoloBotSortDetector",
     "ZoneDensity",
+    "discover_ffmpeg_binary",
     "fit_depth_scale_calibration",
     "is_relative_depth_model",
+    "mux_audio_into_mp4",
+    "render_audio_track_wav",
     "resize_frame",
     "resolve_device",
+    "synthesize_beep_pcm",
+    "synthesize_beep_wav_bytes",
     "validate_bgr_frame",
     "validate_depth_model_id",
 ]

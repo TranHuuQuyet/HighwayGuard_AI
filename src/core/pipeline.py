@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from src.core.alerts import CollisionAlertEngine
+from src.core.audio import AudioCueScheduler, mux_audio_into_mp4
 from src.core.config import ConfigValidationError, PipelineConfig, is_relative_depth_model
 from src.core.depth import DepthAnythingDistanceEstimator, DepthAnythingV2Backend
 from src.core.detector import YoloBotSortDetector
@@ -26,6 +27,7 @@ from src.core.models import (
 from src.core.roi import RoiTargetAnalyzer
 from src.core.smoothing import DistanceSmoother
 from src.core.video_io import (
+    VideoIOError,
     VideoReader,
     VideoWriter,
     resize_frame,
@@ -71,6 +73,7 @@ class HighwayPipeline:
         self._visualizer = FrameVisualizer(
             roi_polygon=self._roi_analyzer.polygon_points,
             region_split_ratios=config.region_split_ratios,
+            enable_alert_overlay=config.enable_alert_overlay,
         )
         self._distance_estimator = PinholeDistanceEstimator(camera=config.camera)
         self._depth_estimator: Optional[DepthAnythingDistanceEstimator] = None
@@ -287,9 +290,14 @@ class HighwayPipeline:
         ):
             raise ValueError(f"max_frames must be a positive integer when provided, got {max_frames!r}.")
 
-        validated_out: Optional[Path] = (
-            validate_output_video_path(input_path, output_path) if output_path is not None else None
-        )
+        validated_out: Optional[Path] = None
+        if output_path is not None:
+            raw_out_str = str(output_path)
+            if "\x00" in raw_out_str:
+                raise VideoIOError("output_path must not contain null bytes.")
+            if Path(output_path).is_symlink():
+                raise VideoIOError(f"output_path must not be a symlink: {output_path}")
+            validated_out = validate_output_video_path(input_path, output_path)
 
         need_annotation = display or validated_out is not None
         total_frames = 0
@@ -302,12 +310,19 @@ class HighwayPipeline:
         out_path_str = str(validated_out) if validated_out is not None else None
         window_opened = False
         saw_visible_prop = False
+        source_fps = 30.0
+        audio_scheduler: Optional[AudioCueScheduler] = (
+            AudioCueScheduler(self._config.audio_config)
+            if (validated_out is not None and self._config.enable_audio_alerts)
+            else None
+        )
 
         run_start = time.perf_counter()
         writer: Optional[VideoWriter] = None
 
         try:
             with VideoReader(input_path) as reader:
+                source_fps = reader.fps
                 reset_fn = getattr(self._detector, "reset", None)
                 if callable(reset_fn):
                     reset_fn()
@@ -342,11 +357,17 @@ class HighwayPipeline:
                     total_inference_ms += result.inference_ms
                     if result.lead_vehicle is not None:
                         frames_with_lead += 1
-                    if result.lead_kinematics is not None:
-                        if result.lead_kinematics.alert_level == AlertLevel.WARNING:
-                            warning_frames += 1
-                        elif result.lead_kinematics.alert_level == AlertLevel.DANGER:
-                            danger_frames += 1
+                    frame_alert_level = (
+                        result.lead_kinematics.alert_level
+                        if result.lead_kinematics is not None
+                        else AlertLevel.SAFE
+                    )
+                    if frame_alert_level == AlertLevel.WARNING:
+                        warning_frames += 1
+                    elif frame_alert_level == AlertLevel.DANGER:
+                        danger_frames += 1
+                    if audio_scheduler is not None:
+                        audio_scheduler.update(frame_alert_level, timestamp_sec)
                     if result.alert_event is not None:
                         alert_events_count += 1
                     for vehicle in result.vehicles:
@@ -379,6 +400,41 @@ class HighwayPipeline:
                 except cv2.error:
                     pass
 
+        audio_cues_count = 0
+        audio_muxed = False
+        audio_mux_note: Optional[str] = None
+        if (
+            validated_out is not None
+            and audio_scheduler is not None
+            and total_frames > 0
+            and validated_out.is_file()
+            and validated_out.stat().st_size > 0
+        ):
+            recorded_cues = audio_scheduler.cues
+            audio_cues_count = len(recorded_cues)
+            if recorded_cues:
+                resolved_out = validated_out.resolve()
+                if resolved_out.suffix.lower() != ".mp4":
+                    audio_mux_note = (
+                        f"Audio muxing requires a '.mp4' output path (got '{resolved_out.suffix}'); "
+                        "kept silent video."
+                    )
+                else:
+                    effective_fps = source_fps if (1.0 <= source_fps <= 240.0) else 30.0
+                    duration_sec = max(total_frames / effective_fps, 0.1)
+                    try:
+                        mux_res = mux_audio_into_mp4(
+                            resolved_out,
+                            recorded_cues,
+                            duration_sec=duration_sec,
+                            config=self._config.audio_config,
+                        )
+                        audio_muxed = mux_res.muxed
+                        audio_mux_note = mux_res.fallback_reason
+                    except (VideoIOError, ValueError, OSError):
+                        audio_muxed = False
+                        audio_mux_note = "Audio muxing failed safely; kept silent MP4."
+
         total_elapsed_sec = max(time.perf_counter() - run_start, 1e-6)
         avg_fps = total_frames / total_elapsed_sec if total_frames > 0 else 0.0
         avg_inference_ms = total_inference_ms / total_frames if total_frames > 0 else 0.0
@@ -395,4 +451,7 @@ class HighwayPipeline:
             warning_frames=warning_frames,
             danger_frames=danger_frames,
             alert_events_count=alert_events_count,
+            audio_cues_count=audio_cues_count,
+            audio_muxed=audio_muxed,
+            audio_mux_note=audio_mux_note,
         )

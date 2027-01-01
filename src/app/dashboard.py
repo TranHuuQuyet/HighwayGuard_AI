@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from collections import deque
 import contextlib
+import html
 import inspect
 import math
 from pathlib import Path
 import sys
 import tempfile
+import time
 from typing import Optional, Protocol, Union
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +39,7 @@ from src.app.controller import (
     resolve_safe_export_video,
     save_uploaded_bytes,
 )
+from src.core.audio import AudioCueScheduler, synthesize_beep_wav_bytes
 from src.core.config import (
     DEFAULT_DEPTH_MODEL_ID,
     METRIC_DEPTH_MODELS,
@@ -45,13 +48,15 @@ from src.core.config import (
 )
 from src.core.models import AlertLevel, DistanceMethod, PinholeMode, SmootherMode
 from src.core.video_io import VideoIOError
-from src.storage.event_store import AlertEventStore, StorageError
+from src.storage.event_store import AlertEventStore, StorageError, StoredAlertRecord
 
 DEFAULT_DB_PATH = REPO_ROOT / "outputs" / "highwayguard_alerts.db"
 DEFAULT_SNAPSHOTS_DIR = REPO_ROOT / "outputs" / "snapshots"
 DEFAULT_SAMPLES_DIR = REPO_ROOT / "data" / "samples"
 LIVE_CHART_WINDOW = 150
 LIVE_CHART_UPDATE_STRIDE = 5
+MAX_EXPORT_DOWNLOAD_BYTES = 200 * 1024 * 1024  # 200 MiB download memory safety cap
+_AUDIO_CLEAR_AFTER_WALL_SEC = 0.65
 _ALL_SESSIONS_OPTION = "(All Sessions)"
 _ALL_LEVELS_OPTION = "(All Levels)"
 _LAST_EXPORTED_VIDEO_KEY = "last_exported_video_path"
@@ -106,6 +111,92 @@ def _render_dataframe(target: object, data: object) -> None:
     """Render a dataframe across Streamlit 1.35–1.48 (`use_container_width`) and >=1.49 (`width='stretch'`)."""
     dataframe_fn = getattr(target, "dataframe")
     dataframe_fn(data, **_stretch_width_kwargs(dataframe_fn))
+
+
+def _clear_placeholder(placeholder: object) -> None:
+    """Safely clear a Streamlit placeholder across versions and lightweight test mocks."""
+    empty_fn = getattr(placeholder, "empty", None)
+    if callable(empty_fn):
+        empty_fn()
+
+
+def _render_risk_banner(placeholder: object, point: FrameTelemetryPoint) -> None:
+    """Render a high-contrast HTML-escaped risk banner above the live video frame."""
+    markdown_fn = getattr(placeholder, "markdown", None)
+    if not callable(markdown_fn):
+        return
+
+    dist_str = f"{point.smoothed_distance_m:.1f} m" if point.smoothed_distance_m is not None else "—"
+    ttc_str = f"{point.ttc_sec:.1f} s" if point.ttc_sec is not None else "INF"
+
+    if point.alert_level == AlertLevel.DANGER:
+        bg, border, fg = "#DC2626", "#991B1B", "#FFFFFF"
+        headline = f"DANGER — COLLISION RISK! | Distance: {dist_str} | TTC: {ttc_str}"
+    elif point.alert_level == AlertLevel.WARNING:
+        bg, border, fg = "#F59E0B", "#B45309", "#111827"
+        headline = f"WARNING — KEEP SAFE DISTANCE | Distance: {dist_str} | TTC: {ttc_str}"
+    else:
+        bg, border, fg = "#16A34A", "#15803D", "#FFFFFF"
+        headline = f"SAFE — NORMAL FOLLOWING | Distance: {dist_str} | TTC: {ttc_str}"
+
+    safe_headline = html.escape(headline)
+    banner_html = (
+        f'<div style="background:{bg};border:2px solid {border};color:{fg};'
+        'padding:10px 16px;border-radius:8px;font-weight:700;font-size:1.05rem;'
+        f'text-align:center;margin-bottom:8px;">{safe_headline}</div>'
+    )
+    try:
+        params = inspect.signature(markdown_fn).parameters
+        if "unsafe_allow_html" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
+            markdown_fn(banner_html, unsafe_allow_html=True)
+        else:
+            markdown_fn(safe_headline)
+    except (TypeError, ValueError):
+        markdown_fn(safe_headline)
+
+
+def _play_audio_alert(placeholder: object, wav_bytes: bytes) -> None:
+    """Trigger browser audio playback on a single dedicated placeholder with version-safe kwargs."""
+    if not wav_bytes:
+        return
+    audio_fn = getattr(placeholder, "audio", None)
+    if not callable(audio_fn):
+        return
+    kwargs: dict[str, object] = {"format": "audio/wav"}
+    try:
+        params = inspect.signature(audio_fn).parameters
+        if "autoplay" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
+            kwargs["autoplay"] = True
+    except (TypeError, ValueError):
+        pass
+    audio_fn(wav_bytes, **kwargs)
+
+
+def _notify_alert_toast(saved_rec: StoredAlertRecord) -> None:
+    """Emit a lightweight Streamlit toast when a deduplicated AlertEvent is persisted."""
+    toast_fn = getattr(st, "toast", None)
+    if not callable(toast_fn):
+        return
+    ttc_str = f"{saved_rec.ttc_sec:.1f}s" if saved_rec.ttc_sec is not None else "INF"
+    msg = (
+        f"[{saved_rec.alert_level.value}] #{saved_rec.track_id} "
+        f"{saved_rec.vehicle_class.value} | d={saved_rec.distance_m:.1f}m | TTC={ttc_str}"
+    )
+    icon = "🚨" if saved_rec.alert_level == AlertLevel.DANGER else "⚠️"
+    try:
+        params = inspect.signature(toast_fn).parameters
+        if "icon" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        ):
+            toast_fn(msg, icon=icon)
+        else:
+            toast_fn(msg)
+    except (TypeError, ValueError):
+        toast_fn(msg)
 
 
 def _resolve_safe_snapshot(snapshot_path: Optional[str], snapshots_dir: Path) -> Optional[Path]:
@@ -250,6 +341,10 @@ def _render_sidebar() -> tuple[DashboardSettings, Optional[Path], Optional[_Uplo
     debounce_frames = st.sidebar.slider("Debounce Frames", 1, 10, 3, 1)
     cooldown_sec = st.sidebar.slider("Event Cooldown (s)", 0.5, 15.0, 4.0, 0.5)
     limit_frames = st.sidebar.number_input("Max Frames (0 = full video)", min_value=0, max_value=100000, value=0, step=50)
+
+    st.sidebar.subheader("Alert Output (Visual & Audio)")
+    enable_alert_overlay = st.sidebar.checkbox("Enable Alert Border & Banner", value=True)
+    enable_audio_alerts = st.sidebar.checkbox("Enable Audio Alerts (Beep)", value=True)
     export_annotated_video = st.sidebar.checkbox("Export Annotated Video (.mp4)", value=False)
 
     settings = DashboardSettings(
@@ -277,6 +372,8 @@ def _render_sidebar() -> tuple[DashboardSettings, Optional[Path], Optional[_Uplo
         depth_core_crop_ratio=float(depth_core_crop_ratio),
         depth_stride=int(depth_stride),
         export_annotated_video=bool(export_annotated_video),
+        enable_alert_overlay=bool(enable_alert_overlay),
+        enable_audio_alerts=bool(enable_audio_alerts),
     )
     return settings, selected_sample, uploaded_file
 
@@ -301,6 +398,14 @@ def _render_exported_video_download(
     if not callable(download_fn):
         return
     try:
+        file_size = safe_video.stat().st_size
+        if file_size > MAX_EXPORT_DOWNLOAD_BYTES:
+            st.warning(
+                f"Exported video `{safe_video.name}` ({file_size / (1024 * 1024):.1f} MB) exceeds "
+                f"in-browser download cap ({MAX_EXPORT_DOWNLOAD_BYTES // (1024 * 1024)} MB); "
+                "open it directly from outputs/videos/."
+            )
+            return
         video_bytes = safe_video.read_bytes()
     except OSError:
         st.warning(f"Exported video unreadable on disk: {safe_video.name}")
@@ -324,6 +429,8 @@ def _render_live_tab(
     videos_dir: Path = DEFAULT_VIDEOS_DIR,
 ) -> None:
     start_clicked = st.button("Start Highway Analysis", type="primary")
+    banner_placeholder = st.empty()
+    audio_placeholder = st.empty()
     frame_placeholder = st.empty()
     kpi_cols = st.columns(5)
     kpi_fps = kpi_cols[0].empty()
@@ -337,6 +444,10 @@ def _render_live_tab(
     density_chart_placeholder = chart_cols[1].empty()
 
     if not start_clicked:
+        if not settings.enable_alert_overlay:
+            _clear_placeholder(banner_placeholder)
+        if not settings.enable_audio_alerts:
+            _clear_placeholder(audio_placeholder)
         st.info("Select or upload a highway dashcam video in the sidebar, then click **Start Highway Analysis**.")
         _render_exported_video_download(videos_dir)
         return
@@ -362,6 +473,24 @@ def _render_live_tab(
     last_point: Optional[FrameTelemetryPoint] = None
     last_chart_frame = 0
     export_path: Optional[Path] = None
+    if not settings.enable_alert_overlay:
+        _clear_placeholder(banner_placeholder)
+    if not settings.enable_audio_alerts:
+        _clear_placeholder(audio_placeholder)
+    live_audio_scheduler: Optional[AudioCueScheduler] = (
+        AudioCueScheduler(config.audio_config, record_cues=False)
+        if settings.enable_audio_alerts
+        else None
+    )
+    beep_wav_cache: dict[AlertLevel, bytes] = (
+        {
+            AlertLevel.WARNING: synthesize_beep_wav_bytes(AlertLevel.WARNING, config.audio_config),
+            AlertLevel.DANGER: synthesize_beep_wav_bytes(AlertLevel.DANGER, config.audio_config),
+        }
+        if settings.enable_audio_alerts
+        else {}
+    )
+    last_audio_wall_ts: Optional[float] = None
 
     try:
         if settings.export_annotated_video:
@@ -394,6 +523,23 @@ def _render_live_tab(
                     recent_telemetry.append(point)
                     if saved_rec is not None:
                         saved_count += 1
+                        _notify_alert_toast(saved_rec)
+
+                    if settings.enable_alert_overlay:
+                        _render_risk_banner(banner_placeholder, point)
+
+                    if live_audio_scheduler is not None:
+                        cue = live_audio_scheduler.update(point.alert_level, point.timestamp_sec)
+                        if cue is not None:
+                            _play_audio_alert(audio_placeholder, beep_wav_cache.get(cue.alert_level, b""))
+                            last_audio_wall_ts = time.monotonic()
+                        elif (
+                            last_audio_wall_ts is not None
+                            and (time.monotonic() - last_audio_wall_ts) >= _AUDIO_CLEAR_AFTER_WALL_SEC
+                        ):
+                            # Unmount finished audio element so consecutive identical repeat cues replay cleanly
+                            _clear_placeholder(audio_placeholder)
+                            last_audio_wall_ts = None
 
                     frame_rgb = cv2.cvtColor(annotated_bgr, cv2.COLOR_BGR2RGB)
                     _render_image(frame_placeholder, frame_rgb, channels="RGB")
@@ -427,6 +573,7 @@ def _render_live_tab(
                     last_point,
                 )
 
+        mux_res = runner.last_audio_mux_result
         verified_export = (
             resolve_safe_export_video(export_path, videos_dir)
             if export_path is not None
@@ -435,10 +582,18 @@ def _render_live_tab(
         if verified_export is not None:
             if session_state is not None:
                 session_state[_LAST_EXPORTED_VIDEO_KEY] = str(verified_export)
+            audio_tag = " (with beep audio)" if (mux_res is not None and mux_res.muxed) else ""
             st.success(
                 f"Completed session `{session_id}` — processed {total_frames} frames, "
-                f"logged {saved_count} alert event(s), exported `{verified_export.name}`."
+                f"logged {saved_count} alert event(s), exported `{verified_export.name}`{audio_tag}."
             )
+            if (
+                settings.enable_audio_alerts
+                and mux_res is not None
+                and not mux_res.muxed
+                and mux_res.fallback_reason
+            ):
+                st.info(f"Audio export note: {mux_res.fallback_reason}")
             _render_exported_video_download(videos_dir, exported_video_path=verified_export)
         else:
             st.success(

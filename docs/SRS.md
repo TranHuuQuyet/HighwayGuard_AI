@@ -2,8 +2,8 @@
 
 > **Tên dự án:** HighwayGuard AI — Hệ thống giám sát an toàn giao thông và cảnh báo nguy cơ va chạm sớm trên cao tốc (**Forward Collision Warning — FCW**)  
 > **Học phần:** Hệ thống Giao thông Thông minh (ITS)  
-> **Phiên bản tài liệu:** `1.0.0`  
-> **Ngày cập nhật:** `2026-12-25`  
+> **Phiên bản tài liệu:** `1.1.0`  
+> **Ngày cập nhật:** `2026-12-27`  
 > **Tài liệu liên quan:** [Đề cương dự án (`proposal.md`)](../proposal.md) | [Hướng dẫn sử dụng (`README.md`)](../README.md)
 
 ---
@@ -50,10 +50,13 @@ flowchart LR
     ROI --> DIST[Distance Estimator: Pinhole / Depth Anything V2]
     DIST --> SM[Per-Track Smoother: 1D Kalman / EMA]
     SM --> AL[Kinematics v_rel, TTC & Debounced Alert Engine]
-    AL --> VIS[FrameVisualizer Annotator]
+    AL --> VIS[FrameVisualizer: Border, Banner & HUD]
+    AL --> AUD[AudioCueScheduler & FFmpeg MP4 Muxer]
     AL --> ST[(SQLite WAL + JPEG Snapshots + CSV)]
     VIS --> CLI[Standalone CLI]
     VIS --> UI[Streamlit Web Dashboard]
+    AUD --> CLI
+    AUD --> UI
     ST --> UI
     AL --> EVAL[Evaluation CLI: KITTI & Dashcam Reports]
 ```
@@ -94,10 +97,10 @@ flowchart LR
 
 #### UC-01 — Phân tích video trên Web Dashboard
 1. Người dùng chọn nguồn video: tải file lên (`Upload Video`) hoặc chọn clip mẫu trong `data/samples/` (`Sample Clips`).
-2. Người dùng tinh chỉnh tham số trên thanh bên (mô hình YOLO, thiết bị `auto/cuda/mps/cpu`, confidence, phương pháp khoảng cách `pinhole` / `depth_anything` kèm checkpoint metric outdoor & stride, chế độ Pinhole `height/width`, `FOV` hoặc `focal_length_px`, bộ lọc `kalman/ema`, 4 thông số hình thang ROI, ngưỡng `WARNING`/`DANGER`, `debounce_frames`, `cooldown_sec`, và tùy chọn **Export Annotated Video (.mp4)**).
+2. Người dùng tinh chỉnh tham số trên thanh bên (mô hình YOLO, thiết bị `auto/cuda/mps/cpu`, confidence, phương pháp khoảng cách `pinhole` / `depth_anything` kèm checkpoint metric outdoor & stride, chế độ Pinhole `height/width`, `FOV` hoặc `focal_length_px`, bộ lọc `kalman/ema`, 4 thông số hình thang ROI, ngưỡng `WARNING`/`DANGER`, `debounce_frames`, `cooldown_sec`, hai công tắc **Enable Alert Border & Banner** & **Enable Audio Alerts (Beep)**, và tùy chọn **Export Annotated Video (.mp4)**).
 3. Người dùng nhấn **Start Highway Analysis**.
-4. Hệ thống tạo `session_id` hợp lệ, khởi tạo `DashboardSessionRunner`, xử lý từng khung hình và cập nhật trực tiếp: khung hình đã gắn nhãn, 5 thẻ KPI (`FPS`, `Risk Status`, `Lead Distance`, `TTC`, `Traffic L/C/R`) và 2 biểu đồ trượt (`Distance & TTC` và `3-Zone Density`).
-5. Khi phát sinh `AlertEvent` đã qua debounce và cooldown, hệ thống tự động ghi bản ghi vào SQLite và lưu ảnh JPEG snapshot vào `outputs/snapshots/<session_id>/`.
+4. Hệ thống tạo `session_id` hợp lệ, khởi tạo `DashboardSessionRunner`, xử lý từng khung hình và cập nhật trực tiếp: banner trạng thái màu động (khi bật overlay), âm thanh bíp cảnh báo trực tiếp chống spam (khi bật audio), khung hình đã gắn nhãn, 5 thẻ KPI (`FPS`, `Risk Status`, `Lead Distance`, `TTC`, `Traffic L/C/R`) và 2 biểu đồ trượt (`Distance & TTC` và `3-Zone Density`).
+5. Khi phát sinh `AlertEvent` đã qua debounce và cooldown, hệ thống tự động ghi bản ghi vào SQLite, lưu ảnh JPEG snapshot vào `outputs/snapshots/<session_id>/` và hiển thị thông báo `st.toast`. Nếu bật xuất `.mp4` cùng âm thanh, hệ thống tự động ghép track âm thanh bíp vào file `.mp4` (hoặc giữ `.mp4` im lặng kèm thông báo nếu máy chưa cài `ffmpeg`).
 6. **Ngoại lệ:** Nếu tham số không hợp lệ, file video lỗi hoặc thiếu trọng số, hệ thống dừng an toàn và hiển thị thông báo lỗi rõ ràng mà không sập ứng dụng.
 
 #### UC-04 & UC-05 — Đánh giá định lượng KITTI
@@ -144,15 +147,15 @@ flowchart LR
   - **Event Cooldown:** Mỗi `track_id` chỉ phát sinh `AlertEvent` mới khi tăng cấp độ nghiêm trọng (ví dụ `WARNING → DANGER`) hoặc đã qua tối thiểu `cooldown_sec` (mặc định `4.0` giây) kể từ sự kiện gần nhất của cùng `track_id`.
 
 ### 4.6 Trực quan hóa & CLI độc lập
-- **FR-13 (Vẽ trực quan khung hình):** `FrameVisualizer` phải vẽ vùng hình thang ROI, đường chia 3 vùng, bounding box, lớp xe, khoảng cách và `track_id` từng phương tiện, nổi bật `lead_vehicle`, banner trạng thái `SAFE`/`WARNING`/`DANGER` và bảng thông số `d`, `v_rel`, `TTC`, `FPS`, mật độ `L/C/R`.
-- **FR-14 (CLI lõi xử lý):** `python -m src.core.cli` phải hỗ trợ các cờ `--input`, `--output`, `--model`, `--device`, `--conf`, `--pinhole-mode`, `--smoother`, `--distance-method`, `--depth-model`, `--depth-crop-ratio`, `--depth-stride`, `--max-frames`, `--no-display` và in tóm tắt phiên chạy (`device`, `frames`, `avg_fps`, `avg_inference_ms`, `unique_tracks`, `lead_frames`, `warning_frames`, `danger_frames`, `alerts`).
+- **FR-13 (Vẽ trực quan khung hình & Viền/Banner cảnh báo):** `FrameVisualizer` phải vẽ vùng hình thang ROI, đường chia 3 vùng, bounding box, lớp xe, khoảng cách và `track_id` từng phương tiện, và bảng thông số `d`, `v_rel`, `TTC`, `FPS`, mật độ `L/C/R`. Khi bật `enable_alert_overlay` (mặc định `True`), hệ thống đổi màu động xe mục tiêu và vùng ROI theo `AlertLevel` (`SAFE`: xanh cyan; `WARNING`: vàng cam + viền khung tĩnh `8 px` + banner mép trên; `DANGER`: đỏ đậm + viền dày `14 px` nhấp nháy tất định ~2 Hz theo `timestamp_sec` + banner đỏ mép trên); khi tắt (`enable_alert_overlay=False`), bỏ viền, banner và tô màu cảnh báo.
+- **FR-14 (CLI lõi xử lý):** `python -m src.core.cli` phải hỗ trợ các cờ `--input`, `--output`, `--model`, `--device`, `--conf`, `--pinhole-mode`, `--smoother`, `--distance-method`, `--depth-model`, `--depth-crop-ratio`, `--depth-stride`, `--alert-overlay` / `--no-alert-overlay`, `--audio-alerts` / `--no-audio-alerts`, `--max-frames`, `--no-display` và in tóm tắt phiên chạy (`device`, `frames`, `avg_fps`, `avg_inference_ms`, `unique_tracks`, `lead_frames`, `warning_frames`, `danger_frames`, `alerts`, `audio_cues`, `audio_muxed`).
 
 ### 4.7 Lưu trữ sự kiện & Xuất báo cáo
 - **FR-15 (Lưu trữ SQLite & Snapshot JPEG):** `AlertEventStore` phải tự khởi tạo bảng `alert_events` cùng chỉ mục trong SQLite (chế độ `WAL`, `busy_timeout=5000`), chỉ chấp nhận bản ghi `WARNING`/`DANGER`, lưu ảnh khung hình gắn nhãn dạng JPEG trong `outputs/snapshots/<session_id>/` và hỗ trợ truy vấn lọc theo `session_id`, `alert_level` cùng thống kê phiên (`SessionAlertStats`).
 - **FR-16 (Xuất CSV an toàn):** Hệ thống phải xuất danh sách sự kiện ra định dạng CSV chuẩn UTF-8 với 13 cột cố định và tự động vô hiệu hóa ký tự mở đầu công thức bảng tính (`=`, `+`, `-`, `@`, ký tự điều khiển/BOM) chống lỗ hổng **CSV Formula Injection**.
 
 ### 4.8 Giao diện Web Dashboard (`Streamlit`)
-- **FR-17 (Cấu hình, Giám sát trực tiếp & Xuất video `.mp4`):** Tab *Live Analysis & Telemetry* phải cho phép chọn/tải video, điều chỉnh toàn bộ tham số camera/ROI/smoother/ngưỡng cảnh báo, chuyển đổi phương pháp khoảng cách `pinhole` / `depth_anything` (với `METRIC_DEPTH_MODELS`, `depth_core_crop_ratio`, `depth_stride`), chạy phân tích theo luồng từng khung hình, hiển thị video annotated, 5 KPI trực tiếp, biểu đồ chuỗi thời gian `Distance (m)` & `TTC (s)` (cửa sổ 150 điểm), biểu đồ cột mật độ 3 vùng, và tùy chọn xuất + tải trực tiếp video `.mp4` đã gắn nhãn lưu an toàn tại `outputs/videos/<session_id>_annotated.mp4`.
+- **FR-17 (Cấu hình, Giám sát trực tiếp, Âm thanh cảnh báo & Xuất video `.mp4`):** Tab *Live Analysis & Telemetry* phải cho phép chọn/tải video, điều chỉnh toàn bộ tham số camera/ROI/smoother/ngưỡng cảnh báo, chuyển đổi phương pháp khoảng cách `pinhole` / `depth_anything` (với `METRIC_DEPTH_MODELS`, `depth_core_crop_ratio`, `depth_stride`), bật/tắt độc lập **Enable Alert Border & Banner** (`enable_alert_overlay`) và **Enable Audio Alerts (Beep)** (`enable_audio_alerts`), chạy phân tích theo luồng từng khung hình, hiển thị banner trạng thái màu động (đã escape HTML), phát âm thanh bíp trực tiếp trên trình duyệt chống spam qua `AudioCueScheduler`, thông báo `st.toast` khi ghi sự kiện mới, hiển thị video annotated, 5 KPI trực tiếp, biểu đồ chuỗi thời gian `Distance (m)` & `TTC (s)` (cửa sổ 150 điểm), biểu đồ cột mật độ 3 vùng, và tùy chọn xuất + tải trực tiếp video `.mp4` đã gắn nhãn (tự động nhúng âm thanh cảnh báo khi có `ffmpeg`) lưu an toàn tại `outputs/videos/<session_id>_annotated.mp4`.
 - **FR-18 (Tra cứu lịch sử & Tải báo cáo):** Tab *Alert History & Export* phải cho phép lọc sự kiện theo phiên (`Session`) và mức cảnh báo (`Alert Level`), xem 5 chỉ số tổng hợp, tải tệp CSV trực tiếp, hiển thị bảng dữ liệu chi tiết và lưới xem trước ảnh snapshot (kèm kiểm tra đường dẫn an toàn nằm trong `snapshots_dir`).
 
 ### 4.9 Đánh giá định lượng & Benchmark (`src/eval/`)
@@ -160,19 +163,22 @@ flowchart LR
 - **FR-20 (Đánh giá KITTI 3 chiều với Depth Anything V2):** Khi truyền cờ `--with-depth`, hệ thống phải chạy đánh giá đơn lượt (**single-pass**) so sánh `Pinhole HEIGHT`, `Pinhole WIDTH` và `Depth Anything V2 Small` về cả độ chính xác (`MAE`, `RMSE`, `Median AE`, `Bias`) lẫn chi phí tính toán (`ms/frame`).
 - **FR-21 (Benchmark Dashcam & Xuất báo cáo chuẩn):** `python -m src.eval.cli dashcam` phải nhận danh sách video kịch bản (`--videos`) và video lái xe bình thường (`--safe-videos`), đo `FPS`, `avg_inference_ms`, `lead_id_switches`, tỷ lệ ổn định track mục tiêu (`lead_stability_pct`) và tỷ lệ báo động giả (`false_positive_rate_pct`). Mọi lệnh đánh giá phải xuất nguyên tử (**atomic write**) 3 tệp: Markdown (`*_report.md`), JSON (`*_metrics.json`) và CSV (`*_errors.csv` / `*_summary.csv`).
 
+### 4.10 Cảnh báo âm thanh & Nhúng Audio vào MP4
+- **FR-22 (Tổng hợp tiếng bíp thuần Python & Ghép âm thanh vào MP4):** `src/core/audio.py` phải tổng hợp sóng âm PCM/WAV 16-bit mono không phụ thuộc thư viện audio hệ điều hành (`WARNING`: 1 tiếng bíp `880 Hz` dài `180 ms`; `DANGER`: chuỗi 3 tiếng *"bíp-bíp-bíp"* `1320 Hz`, 3 × `110 ms` cách nhau `70 ms`, có fade-in/out chống nổ âm), điều phối phát/ghi theo `AudioCueScheduler` (kích hoạt ngay khi leo thang rủi ro và giới hạn tần suất lặp theo `warning_repeat_sec` / `danger_repeat_sec`), dựng track `.wav` đúng độ dài & mốc thời gian video, và ghép vào file `.mp4` xuất ra qua `mux_audio_into_mp4` bằng `ffmpeg` (`-c:v copy -c:a aac -shortest -movflags +faststart`, tự tìm từ `PATH` hoặc `imageio-ffmpeg`) với cơ chế **graceful fallback** giữ nguyên `.mp4` im lặng hợp lệ nếu thiếu `ffmpeg` hoặc gặp lỗi subprocess.
+
 ---
 
 ## 5. Yêu cầu phi chức năng (Non-Functional Requirements — NFR)
 
 | Mã NFR | Danh mục | Yêu cầu cụ thể & Ngưỡng đo |
 | :--- | :--- | :--- |
-| **NFR-01** | Hiệu năng thời gian thực | Đạt $\ge 20\text{ FPS}$ ở khung xử lý `1280×720` khi chạy `src.core.cli` trên Laptop có GPU NVIDIA (`CUDA`). |
+| **NFR-01** | Hiệu năng thời gian thực | Đạt $\ge 20\text{ FPS}$ ở khung xử lý `1280×720` khi chạy `src.core.cli` trên Laptop có GPU NVIDIA (`CUDA`); vẽ viền/banner cảnh báo bổ sung `< 1 ms/frame` (crop-only) và mux audio MP4 chạy 1 lần sau luồng bằng `-c:v copy` nên không giảm FPS suy luận. |
 | **NFR-02** | Tách biệt đo suy luận | Ghi nhận tách biệt thời gian suy luận thuần (`inference_ms`) và thông lượng toàn luồng (`avg_fps`) để benchmark chính xác. |
 | **NFR-03** | Độ chính xác khoảng cách | Sai số `MAE` trên tập con KITTI (tầm `5–40 m` so với LiDAR ground truth) đạt mục tiêu $\le 2.5\text{--}3.5\text{ m}$. |
 | **NFR-04** | Độ ổn định theo dõi | Giữ ổn định định danh `track_id` xe mục tiêu $\ge 90\%$ thời lượng xe ở trong ROI trên bộ clip Highway Dashcam test. |
 | **NFR-05** | Độ tin cậy cảnh báo | Tỷ lệ báo động giả (`DANGER` trên các clip lái xe an toàn bình thường) phải $< 5\%$ tổng số khung hình. |
-| **NFR-06** | Tính di động đa nền tảng | Hỗ trợ Python `3.10`–`3.11` trên Linux/Windows/macOS với fallback phần cứng tự động `cuda` → `mps` → `cpu` và tương thích Streamlit `1.35`–`1.49+`. |
-| **NFR-07** | Bảo mật & Toàn vẹn I/O | Chống Path Traversal & symlink escape cho `session_id`, `video_name`, đường dẫn snapshot, video xuất (`outputs/videos/`) và `model_path`; chặn CSV Formula Injection; áp dụng allowlist nghiêm ngặt cho HuggingFace `depth_model_id`; ghi file báo cáo theo cơ chế nguyên tử (temp file + replace). |
+| **NFR-06** | Tính di động đa nền tảng | Hỗ trợ Python `3.10`–`3.11` trên Linux/Windows/macOS với fallback phần cứng tự động `cuda` → `mps` → `cpu`, tương thích Streamlit `1.35`–`1.49+`, và hỗ trợ optional extra `.[audio]` (`imageio-ffmpeg`) cùng fallback an toàn khi không có `ffmpeg`. |
+| **NFR-07** | Bảo mật & Toàn vẹn I/O | Chống Path Traversal & symlink escape cho `session_id`, `video_name`, đường dẫn snapshot, video xuất (`outputs/videos/`) và `model_path`; chặn CSV Formula Injection; áp dụng allowlist nghiêm ngặt cho HuggingFace `depth_model_id`; gọi `ffmpeg` an toàn (`shell=False`, có `timeout`, thay thế nguyên tử `os.replace`); thoát HTML (`html.escape`) cho banner Dashboard; ghi file báo cáo theo cơ chế nguyên tử (temp file + replace). |
 | **NFR-08** | Xác thực dữ liệu đầu vào | Mọi cấu hình (`PipelineConfig`, `CameraConfig`, `AlertThresholds`) và đối tượng miền (`BoundingBox`, `TrackedVehicle`, `LeadKinematics`, `AlertEvent`) phải kiểm tra chặt kiểu dữ liệu, giá trị hữu hạn (`NaN`/`Inf`) và miền hợp lệ ngay khi khởi tạo (`frozen=True`). |
 | **NFR-09** | Kiến trúc & Khả năng bảo trì | Không trộn toán học CV/động học vào lớp UI (`src/app/dashboard.py`); tập trung toàn bộ hằng số tinh chỉnh vào lớp cấu hình kiểu hóa (`src/core/config.py`). |
 | **NFR-10** | Khả năng kiểm thử tự động | Toàn bộ bộ unit test (`tests/`) phải chạy hoàn toàn **offline trên CPU**, mang tính tất định (**deterministic**), không yêu cầu kết nối mạng, GPU hay tải trọng số mô hình. |
@@ -199,6 +205,10 @@ flowchart LR
 | | `min_closing_speed_mps` / `window_size` | `0.5 m/s` / `5` | $\ge 0$ / số nguyên $\ge 2$ |
 | | `debounce_frames` / `cooldown_sec` | `3` / `4.0 s` | nguyên $> 0$ / $\ge 0$ |
 | **Depth Anything V2** | `distance_method` / `depth_core_crop_ratio` / `depth_stride` | `pinhole` / `0.50` / `1` | ratio `∈ (0, 1]`, stride $> 0$ |
+| **Cảnh báo thị giác & âm thanh** | `enable_alert_overlay` / `enable_audio_alerts` | `True` / `True` | Kiểu `bool` nghiêm ngặt |
+| | `AudioAlertConfig`: `sample_rate_hz` / `volume` | `22050 Hz` / `0.65` | `[8000, 48000]` / `(0, 1]` |
+| | `warning_freq_hz` / `danger_freq_hz` | `880.0 Hz` / `1320.0 Hz` | `[200.0, 6000.0]` |
+| | `warning_repeat_sec` / `danger_repeat_sec` | `2.5 s` / `1.2 s` | Hữu hạn $> 0$ |
 
 ### 6.2 Lược đồ Cơ sở dữ liệu SQLite ([`src/storage/event_store.py`](../src/storage/event_store.py))
 ```sql
@@ -231,7 +241,7 @@ CREATE INDEX IF NOT EXISTS idx_alert_events_level
 ### 6.4 Giao diện dòng lệnh (CLI Contracts)
 | Lệnh | Mục đích | Mã thoát |
 | :--- | :--- | :--- |
-| `python -m src.core.cli --input <video> [--output <mp4>] [--model yolo11s.pt] [--device auto] [--conf 0.35] [--pinhole-mode height\|width] [--smoother kalman\|ema] [--distance-method pinhole\|depth_anything] [--depth-model <metric_id>] [--depth-crop-ratio 0.50] [--depth-stride 1] [--max-frames N] [--no-display]` | Chạy pipeline lõi độc lập UI, đo FPS thuần và xuất video demo | `0` (thành công), `1` (lỗi cấu hình/I/O) |
+| `python -m src.core.cli --input <video> [--output <mp4>] [--model yolo11s.pt] [--device auto] [--conf 0.35] [--pinhole-mode height\|width] [--smoother kalman\|ema] [--distance-method pinhole\|depth_anything] [--depth-model <metric_id>] [--depth-crop-ratio 0.50] [--depth-stride 1] [--alert-overlay\|--no-alert-overlay] [--audio-alerts\|--no-audio-alerts] [--max-frames N] [--no-display]` | Chạy pipeline lõi độc lập UI, đo FPS thuần và xuất video demo (có thể nhúng âm thanh bíp) | `0` (thành công), `1` (lỗi cấu hình/I/O) |
 | `streamlit run src/app/dashboard.py` | Khởi chạy Web Dashboard giám sát & tra cứu lịch sử | Tiến trình web Streamlit |
 | `python -m src.eval.cli kitti --dataset-dir <dir> [--mode oracle\|detector] [--with-depth] [--output-dir <dir>]` | Đánh giá sai số khoảng cách 2 chiều / 3 chiều trên tập con KITTI | `0` (thành công), `1` (lỗi) |
 | `python -m src.eval.cli dashcam --videos <clip...> [--safe-videos <clip...>] [--output-dir <dir>]` | Benchmark `FPS`, `ID Switch`, `Lead Stability`, `FPR` trên video dashcam | `0` (thành công), `1` (lỗi) |
@@ -248,10 +258,11 @@ CREATE INDEX IF NOT EXISTS idx_alert_events_level
 | **FR-07, FR-08** | `src/core/distance.py`, `src/core/smoothing.py` | `tests/test_core_week2.py` | Đã hoàn thành & Pass |
 | **FR-09** | `src/core/depth.py`, `src/core/pipeline.py`, `src/core/config.py`, `src/core/cli.py`, `src/app/` | `tests/test_depth_week5.py`, `tests/test_upgrades_week6.py` | Đã hoàn thành & Pass |
 | **FR-10, FR-11, FR-12** | `src/core/alerts.py`, `src/core/pipeline.py` | `tests/test_core_week2.py` | Đã hoàn thành & Pass |
-| **FR-13, FR-14** | `src/core/visualizer.py`, `src/core/cli.py`, `src/core/pipeline.py` | `tests/test_core_week1.py`, `tests/test_core_week2.py`, `tests/test_upgrades_week6.py` | Đã hoàn thành & Pass |
+| **FR-13, FR-14** | `src/core/visualizer.py`, `src/core/cli.py`, `src/core/pipeline.py`, `src/core/audio.py` | `tests/test_core_week1.py`, `tests/test_core_week2.py`, `tests/test_upgrades_week6.py`, `tests/test_alerts_output_week7.py` | Đã hoàn thành & Pass |
 | **FR-15, FR-16** | `src/storage/event_store.py` | `tests/test_storage_dashboard_week3.py` | Đã hoàn thành & Pass |
-| **FR-17, FR-18** | `src/app/controller.py`, `src/app/dashboard.py` | `tests/test_storage_dashboard_week3.py`, `tests/test_upgrades_week6.py` | Đã hoàn thành & Pass |
+| **FR-17, FR-18** | `src/app/controller.py`, `src/app/dashboard.py` | `tests/test_storage_dashboard_week3.py`, `tests/test_upgrades_week6.py`, `tests/test_alerts_output_week7.py` | Đã hoàn thành & Pass |
 | **FR-19, FR-21** | `src/eval/kitti.py`, `src/eval/dashcam.py`, `src/eval/report.py`, `src/eval/cli.py` | `tests/test_eval_week4.py` | Đã hoàn thành & Pass |
 | **FR-20** | `src/eval/kitti.py`, `src/eval/report.py`, `src/eval/cli.py` | `tests/test_depth_week5.py` | Đã hoàn thành & Pass |
+| **FR-22** | `src/core/audio.py`, `src/core/pipeline.py`, `src/app/controller.py`, `src/app/dashboard.py` | `tests/test_alerts_output_week7.py` | Đã hoàn thành & Pass |
 | **NFR-06, NFR-07, NFR-08, NFR-09, NFR-10** | Toàn bộ `src/`, `.github/workflows/ci.yml` | Toàn bộ `tests/` (**unit tests offline CPU + GitHub Actions CI Python 3.10/3.11**) | Đã xác minh tự động |
 | **NFR-01, NFR-03, NFR-04, NFR-05** | `src/core/`, `src/eval/` | Thực nghiệm KITTI (`200` mẫu / `527` xe, chế độ `oracle`: **`MAE = 3.05 m`** $\le 3.5\text{ m}$) & Highway Dashcam GPU `CUDA` (`3` clip / `3.012` frames, có `Safe: demo3`: **`34.83 FPS`** $\ge 20\text{ FPS}$, **`99.54%` Lead Stability**, **`FPR = 0.00%`** $< 5\%$) | **Đã đạt toàn bộ (PASS)** |
