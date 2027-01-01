@@ -167,10 +167,14 @@ def _play_audio_alert(placeholder: object, wav_bytes: bytes) -> None:
     kwargs: dict[str, object] = {"format": "audio/wav"}
     try:
         params = inspect.signature(audio_fn).parameters
-        if "autoplay" in params or any(
+        has_kwargs = any(
             p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-        ):
+        )
+        if "autoplay" in params or has_kwargs:
             kwargs["autoplay"] = True
+        if "alt" in params or has_kwargs:
+            # st.audio has no key argument; unique alt participates in its autoplay ID.
+            kwargs["alt"] = f"HighwayGuard AI traffic alert {time.monotonic_ns()}"
     except (TypeError, ValueError):
         pass
     audio_fn(wav_bytes, **kwargs)
