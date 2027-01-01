@@ -1,0 +1,69 @@
+\chapter{Kết luận và hướng phát triển}
+\label{ch:ket_luan}
+
+\section{Kết luận}
+\label{sec:ket_luan}
+
+Đề tài đã hệ thống hóa cơ sở lý thuyết về hệ thống quan trắc giao thông trong ITS --- từ khung bốn thành phần, bốn phương pháp quan trắc dòng xe, hệ phương trình quan hệ cơ bản $q = k \cdot v_s$ đến mối liên hệ giữa giãn cách vi mô với quy định khoảng cách an toàn trên đường cao tốc Việt Nam --- đồng thời thiết kế, triển khai và kiểm chứng thành công nguyên mẫu mã nguồn mở \textbf{HighwayGuard AI}.
+
+Hệ thống hiện thực hoàn chỉnh chuỗi xử lý thời gian thực gồm phát hiện phương tiện (YOLO11s), theo dõi đa đối tượng chống rung lắc camera (BoT-SORT CMC), lọc làn mục tiêu bằng Trapezoid ROI kết hợp đếm phân bố ba vùng, ước lượng khoảng cách Pinhole (kèm tùy chọn mở rộng Depth Anything V2), lọc nhiễu Kalman 1 chiều, tính động học va chạm ($v_{\mathrm{rel}}$, TTC), cảnh báo đa phương thức thị giác --- âm thanh có Debounce/Cooldown và lưu trữ bằng chứng SQLite/JPEG/CSV trên giao diện Web Dashboard Streamlit. Đối chiếu toàn diện kết quả đạt được với mục tiêu đề ra được tổng kết tại Bảng~\ref{tab:tong_ket_muc_tieu}.
+
+\begin{table}[htbp]
+\centering
+\caption{Đối chiếu tổng hợp kết quả thực nghiệm của HighwayGuard AI so với mục tiêu đề ra}
+\label{tab:tong_ket_muc_tieu}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.6cm}C{2.4cm}LC{1.9cm}@{}}
+\toprule
+\textbf{Hạng mục đánh giá} & \textbf{Mục tiêu} & \textbf{Kết quả đạt được} & \textbf{Đánh giá} \\
+\midrule
+Sai số khoảng cách (KITTI 3D, $5\text{--}40\text{ m}$) & $\text{MAE} \le 3{,}50\text{ m}$ & $\text{MAE} = 3{,}05\text{ m}$ (Pinhole \texttt{HEIGHT}, chế độ Oracle, $n = 527$, giảm 61,3\% so với \texttt{WIDTH}) & \textbf{Đạt} \\
+\addlinespace[3pt]
+Tốc độ xử lý thời gian thực ($1280\times 720$, CUDA) & $\ge 20\text{ FPS}$ & \textbf{34,83 FPS} trên tổng $3.012$ khung hình (suy luận $20{,}6\text{--}25{,}5\text{ ms/frame}$) & \textbf{Đạt} \\
+\addlinespace[3pt]
+Độ ổn định theo dõi xe dẫn đầu & $\ge 90\%$ & \textbf{99,54\%} ($5$ IDSW trên $1.091$ khung có xe dẫn đầu) & \textbf{Đạt} \\
+\addlinespace[3pt]
+Tỷ lệ báo động giả trên clip an toàn & $\text{FPR} < 5\%$ & \textbf{0,00\%} ($0$ khung \texttt{DANGER} giả trên $308$ khung \texttt{demo3}) & \textbf{Đạt} \\
+\addlinespace[3pt]
+Kiểm thử tự động phần mềm ngoại tuyến & Đạt 100\% & \textbf{106/106 unit tests PASS} trên CPU và GitHub Actions CI & \textbf{Đạt} \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Nhóm thực hiện tổng hợp từ Chương~\ref{ch:thuc_nghiem} và tài liệu SRS v1.1.0.}
+\end{table}
+
+Trong phạm vi điều kiện kiểm chứng, tất cả các chỉ tiêu mục tiêu đều đạt yêu cầu. Nguyên mẫu không chỉ minh họa giải pháp bổ trợ cảnh báo sớm trong cabin cho người lái bên cạnh hạ tầng phạt nguội cố định, mà còn tạo ra một nền tảng mã nguồn mở có khả năng tái lập cao phục vụ học tập và nghiên cứu học phần ITS.
+
+\section{Hạn chế kỹ thuật và vận hành}
+\label{sec:han_che}
+
+Đánh giá khách quan cho thấy nguyên mẫu hiện tại vẫn tồn tại hai nhóm hạn chế chính cần được giải quyết trước khi mở rộng triển khai thực tế:
+
+\subsection{Hạn chế về mặt kỹ thuật}
+\label{subsec:han_che_ky_thuat}
+\begin{itemize}
+    \item \textbf{Dữ liệu huấn luyện và phạm vi kiểm chứng mô hình:} YOLO11s sử dụng trọng số pretrained COCO chưa được tinh chỉnh trên đặc thù phương tiện Việt Nam; đánh giá KITTI mới dừng ở chế độ \texttt{oracle} (chưa tính sai số phát hiện đầu --- cuối), cỡ mẫu xe tải nhỏ ($n = 8$) và chưa có mẫu \texttt{bus}/\texttt{motorcycle}.
+    \item \textbf{Sai lệch hiệu chuẩn quang học trên dashcam:} Khi không nạp tiêu cự hiệu chuẩn tường minh \texttt{focal\_length\_px}, chế độ \texttt{HEIGHT} suy diễn tiêu cự từ chiều cao ảnh $H$ và góc nhìn $\text{FOV} = 70^\circ$, dễ tạo độ lệch ngắn hơn thực tế trên các camera có góc nhìn dọc hẹp hơn. Mô hình Pinhole đồng thời nhạy cảm với góc nghiêng dọc (\textit{pitch}) và giả định mặt đường phẳng.
+    \item \textbf{Phụ thuộc FPS và hiện tượng nhận diện nhầm cục bộ:} Cơ chế \texttt{Debounce} đếm theo $3$ khung hình liên tiếp có thời gian trễ vật lý thay đổi theo tốc độ FPS; khi xe dẫn đầu đổi \texttt{track\_id}, việc đặt lại trạng thái về \texttt{SAFE} gây độ trễ tái leo thang tối đa $6$ khung hình. Ngoài ra, trên xe đầu kéo có nắp capo lớn, bộ phát hiện có thể nhận diện nhầm phần đầu xe chủ ở sát cạnh đáy khung hình.
+    \item \textbf{Yêu cầu phần cứng:} Để đạt tốc độ thời gian thực trên $20\text{ FPS}$ ($34{,}83\text{ FPS}$ trên NVIDIA RTX 4060 Laptop), hệ thống hiện phụ thuộc vào GPU rời hỗ trợ CUDA; khi chạy dự phòng thuần CPU (Intel Core i7-13620H), tốc độ đạt $15{,}83\text{ FPS}$ ($56{,}44\text{ ms/frame}$), chưa tối ưu hóa nén mô hình cho thiết bị nhúng công suất thấp.
+\end{itemize}
+
+\subsection{Hạn chế về điều kiện vận hành và quyền riêng tư}
+\label{subsec:han_che_van_hanh}
+\begin{itemize}
+    \item \textbf{Giới hạn tầm đo và thiếu tốc độ xe chủ ($v_{\mathrm{ego}}$):} Phạm vi kiểm chứng chỉ đạt $5\text{--}40\text{ m}$ nên chưa phục vụ trực tiếp bài toán tuân thủ pháp lý tầm xa $55\text{--}100\text{ m}$ của Thông tư 38/2024/TT-BGTVT~\cite{tt38_2024}. Việc chưa có $v_{\mathrm{ego}}$ cũng khiến ngưỡng khoảng cách tĩnh $d < 12\text{ m}$ dễ phát sinh cảnh báo không cần thiết khi xe đi rất chậm hoặc dừng xếp hàng tại trạm thu phí, đoạn đường ùn tắc.
+    \item \textbf{Điều kiện môi trường bất lợi:} Hệ thống chưa được kiểm chứng định lượng vào ban đêm, khi có mưa lớn, sương mù, chói đèn pha ngược chiều hoặc trên các đoạn đường cong gắt khiến vùng ROI hình thang cố định không còn ôm sát làn đường.
+    \item \textbf{Quyền riêng tư dữ liệu công cộng:} Việc lưu trữ ảnh chụp bằng chứng JPEG và video hành trình ngoài không gian công cộng có thể chứa biển số xe và khuôn mặt người tham gia giao thông, đòi hỏi cơ chế tự động làm mờ trước khi lưu trữ dài hạn hoặc chia sẻ dữ liệu.
+\end{itemize}
+
+\section{Hướng phát triển}
+\label{sec:huong_phat_trien}
+
+Để thu hẹp khoảng cách từ nguyên mẫu học thuật tới hệ thống hỗ trợ lái xe và quan trắc di động hoàn thiện trong kiến trúc ITS, nhóm đề xuất năm hướng phát triển trọng tâm sau:
+\begin{enumerate}
+    \item \textbf{Tích hợp tốc độ xe chủ qua GPS/OBD-II và cảm biến tầm xa:} Bổ sung đọc $v_{\mathrm{ego}}$ để tự động tắt cảnh báo khoảng cách tĩnh khi xe dừng/đi chậm ($v_{\mathrm{ego}} < 15\text{ km/h}$), đồng thời kết hợp radar sóng milimet nhằm mở rộng khả năng đối chiếu trực tiếp các mốc $35\text{--}100\text{ m}$ của Thông tư 38/2024/TT-BGTVT~\cite{tt38_2024}.
+    \item \textbf{Chuẩn hóa Debounce theo thời gian thực và hiệu chuẩn tự động:} Chuyển tham số \texttt{Debounce} từ đơn vị số khung hình sang đơn vị thời gian (mili giây) để đồng nhất phản xạ ở mọi mức FPS; bổ sung thuật toán tự ước lượng đường chân trời --- góc \textit{pitch}, mặt nạ che nắp capo xe chủ và vùng ROI động bám theo vạch kẻ làn đường trên đoạn đường cong.
+    \item \textbf{Mở rộng dữ liệu Việt Nam và đánh giá đầu --- cuối:} Xây dựng tập dữ liệu cao tốc Việt Nam đa dạng (ngày, đêm, mưa, đủ bốn lớp phương tiện) để tinh chỉnh YOLO11s; hoàn thiện đánh giá \texttt{-{}-mode detector} đầu --- cuối trên KITTI 3D~\cite{geiger2012_kitti} và so sánh đầy đủ ba chiều với Depth Anything V2~\cite{yang2024_depthanythingv2}, đồng thời bổ sung đo lường định lượng FNR và độ trễ cảnh báo.
+    \item \textbf{Tối ưu hóa triển khai biên (\textit{Edge AI}):} Xuất mô hình sang định dạng ONNX/TensorRT với lượng tử hóa FP16/INT8 để vận hành ổn định trên các bo mạch nhúng chuyên dụng trong ô tô (như NVIDIA Jetson Orin Nano).
+    \item \textbf{Tích hợp hệ sinh thái TMC kèm bảo vệ quyền riêng tư:} Xây dựng mô-đun tự động phát hiện và làm mờ biển số --- khuôn mặt ngay tại biên trước khi truyền dữ liệu thống kê lưu lượng cục bộ ẩn danh về Trung tâm quản lý giao thông (TMC) thông qua kết nối FCD/V2N.
+\end{enumerate}

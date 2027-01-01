@@ -1,0 +1,224 @@
+\chapter{Thực nghiệm và đánh giá}
+\label{ch:thuc_nghiem}
+
+\section{Môi trường thực nghiệm, bộ dữ liệu và kiểm thử tự động}
+\label{sec:moi_truong_du_lieu}
+
+\subsection{Môi trường phần mềm, phần cứng và dữ liệu đầu vào}
+\label{subsec:moi_truong_dl}
+
+Nguyên mẫu \textbf{HighwayGuard AI} được phát triển bằng ngôn ngữ Python phiên bản $3.10$--$3.11$ cùng các thư viện mã nguồn mở chủ lực gồm \texttt{ultralytics} ($\ge 8.3.0$), \texttt{supervision} ($\ge 0.25.0$), \texttt{opencv-python}, \texttt{numpy}, \texttt{torch} và \texttt{streamlit} ($\ge 1.35.0$). Hai nhóm thực nghiệm chính được triển khai như sau:
+\begin{itemize}
+    \item \textbf{Môi trường thực thi:} Các thực nghiệm đo hiệu năng thời gian thực trên video camera hành trình được thực thi bằng giao diện dòng lệnh trên máy trạm xách tay chạy \textbf{Windows 11} (\texttt{WIN32\_\allowbreak NT 10.0.26300}), \textbf{Python 3.10}, bộ xử lý \textbf{Intel Core i7-13620H} (thế hệ 13), \textbf{RAM 32 GB} ($31{,}71\text{ GB}$ khả dụng) và card đồ họa rời \textbf{NVIDIA GeForce RTX 4060 Laptop GPU} ($8\text{ GB}$ VRAM, $7{,}77\text{ GB}$ khả dụng) tăng tốc CUDA; bài đo đối chiếu dự phòng và toàn bộ bộ kiểm thử đơn vị tự động chạy trực tiếp trên CPU.
+    \item \textbf{Dữ liệu đánh giá sai số khoảng cách:} Trích xuất tập con gồm $200$ mẫu từ bộ dữ liệu chuẩn \textbf{KITTI 3D Object Detection}~\cite{geiger2012_kitti} chứa $527$ đối tượng phương tiện hợp lệ trong khoảng cách tham chiếu đo bằng LiDAR từ $5{,}0\text{ m}$ đến $40{,}0\text{ m}$.
+    \item \textbf{Dữ liệu đánh giá vận hành thời gian thực:} Sử dụng $3$ đoạn video hành trình đường cao tốc ban ngày (thời lượng gốc từ $1$ đến $3$ phút mỗi clip, trích đo tổng cộng $3.012$ khung hình chuẩn hóa về độ phân giải $1280\times 720\text{ px}$), gồm hai clip chứa tình huống nguy hiểm bám đuôi --- tạt đầu --- tiếp cận xe tải (\texttt{demo}, \texttt{demo2}) và một clip lái xe đường thoáng an toàn (\texttt{demo3}) nhằm đo tỷ lệ báo động giả. Bộ dữ liệu bao phủ cả bối cảnh cao tốc Việt Nam và cao tốc nước ngoài (trong đó có clip quay từ xe đầu kéo có vị trí đặt camera cao).
+\end{itemize}
+
+\subsection{Kết quả bộ kiểm thử đơn vị tự động ngoại tuyến}
+\label{subsec:unit_tests}
+
+Nhằm bảo đảm độ tin cậy phần mềm và tránh lỗi hồi quy khi mở rộng tính năng, nhóm xây dựng bộ kiểm thử tự động gồm \textbf{106 kiểm thử đơn vị} (\texttt{pytest}) chạy hoàn toàn ngoại tuyến trên CPU (không cần GPU, kết nối mạng, \texttt{ffmpeg} hay tải trọng số mạng nơ-ron), đồng thời tích hợp kiểm tra tự động qua GitHub Actions CI trên Python $3.10$ và $3.11$. Kết quả xác minh thực tế đạt \textbf{106/106 PASS} như phân bổ tại Bảng~\ref{tab:unit_tests}. Cần nhấn mạnh rằng bộ kiểm thử đơn vị chỉ xác nhận tính đúng đắn của logic toán học, quản lý trạng thái và an toàn I/O phần mềm, \textbf{không} thay thế đánh giá độ chính xác của mô hình thị giác ngoài thực địa.
+
+\begin{table}[htbp]
+\centering
+\caption{Phân bổ kết quả 106 kiểm thử đơn vị tự động ngoại tuyến trên CPU}
+\label{tab:unit_tests}
+{\footnotesize\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{4.8cm}C{1.3cm}LC{1.5cm}@{}}
+\toprule
+\textbf{Tệp kiểm thử (\texttt{tests/})} & \textbf{Số test} & \textbf{Phạm vi xác minh chính} & \textbf{Kết quả} \\
+\midrule
+\texttt{test\_\allowbreak core\_\allowbreak week1.py} & 39 & Kiểm tra cấu hình, \texttt{VideoReader}, ROI, đếm 3 vùng, nhận diện giả lập & Đạt \\
+\texttt{test\_\allowbreak core\_\allowbreak week2.py} & 33 & Mô hình Pinhole, bộ lọc Kalman/EMA, $v_{\mathrm{rel}}$, TTC, Debounce và Cooldown & Đạt \\
+\texttt{test\_\allowbreak storage\_\allowbreak dashboard\_\allowbreak week3.py} & 9 & SQLite WAL, lưu JPEG snapshot, chống CSV Formula Injection, Controller UI & Đạt \\
+\texttt{test\_\allowbreak eval\_\allowbreak week4.py} & 6 & Bộ phân tích nhãn KITTI, benchmark Dashcam và xuất báo cáo nguyên tử & Đạt \\
+\texttt{test\_\allowbreak depth\_\allowbreak week5.py} & 5 & Allowlist Depth Anything V2, hiệu chuẩn tỷ lệ, đánh giá KITTI 3 chiều & Đạt \\
+\texttt{test\_\allowbreak upgrades\_\allowbreak week6.py} & 5 & Tích hợp Depth metric vào CLI/Dashboard, xuất video MP4 an toàn & Đạt \\
+\texttt{test\_\allowbreak alerts\_\allowbreak output\_\allowbreak week7.py} & 9 & Viền/banner cảnh báo động, tổng hợp PCM WAV, AudioCueScheduler, MP4 mux & Đạt \\
+\midrule
+\textbf{Tổng cộng} & \textbf{106} & \textbf{Kiểm thử toàn diện 4 phân hệ (\texttt{core}, \texttt{storage}, \texttt{app}, \texttt{eval})} & \textbf{106/106} \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Kết quả chạy trực tiếp lệnh \texttt{pytest tests/ -q} trong workspace dự án.}
+\end{table}
+
+\section{Đánh giá sai số khoảng cách trên KITTI 3D (Chế độ Oracle)}
+\label{sec:eval_kitti}
+
+Thực nghiệm đánh giá sai số khoảng cách được thực hiện bằng lệnh \texttt{python -m src.eval.cli kitti -{}-dataset-\allowbreak dir data/\allowbreak kitti/\allowbreak training -{}-mode oracle -{}-max-\allowbreak samples 200}. Ở \textbf{chế độ Oracle}, chương trình sử dụng trực tiếp khung bao 2D chuẩn (\textit{ground truth}) từ tập nhãn KITTI \texttt{label\_2} (lọc các đối tượng có độ cắt xén $\le 0{,}5$, mức che khuất $\le 2$, gộp lớp \texttt{Van} về \texttt{car} và giới hạn tầm LiDAR $5\text{--}40\text{ m}$) cùng tiêu cự nội tại đã hiệu chuẩn $f_y$ (cho \texttt{HEIGHT}) hoặc $f_x$ (cho \texttt{WIDTH}) trích xuất từ ma trận chiếu $P_2$~\cite{geiger2012_kitti}. Cách thiết kế này cô lập hoàn toàn sai số nội tại của mô hình hình học Pinhole khỏi nhiễu khung bao của bộ phát hiện YOLO.
+
+Kết quả đối chiếu hai chế độ Pinhole \texttt{HEIGHT} và \texttt{WIDTH} trên $527$ phương tiện được tổng hợp tại Bảng~\ref{tab:kitti_height_width}, phân tích chi tiết theo lớp xe trình bày tại Bảng~\ref{tab:kitti_per_class}, và biểu đồ so sánh trực quan thể hiện trên Hình~\ref{fig:kitti_chart}.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh sai số khoảng cách giữa Pinhole HEIGHT và WIDTH trên KITTI 3D (chế độ Oracle, $n = 527$)}
+\label{tab:kitti_height_width}
+{\small\singlespacing\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}P{2.85cm}C{1.65cm}C{1.40cm}C{1.40cm}C{1.65cm}C{1.45cm}L@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Khớp / GT} & \textbf{MAE (m)} & \textbf{RMSE (m)} & \textbf{Median AE (m)} & \textbf{Bias (m)} & \textbf{Mục tiêu ($\le 3{,}50\text{ m}$)} \\
+\midrule
+Pinhole \texttt{HEIGHT} & 527 / 527 & \textbf{3,05} & 3,92 & 2,46 & $-2{,}95$ & \textbf{Đạt (PASS)} \\
+Pinhole \texttt{WIDTH} & 527 / 527 & 7,88 & 9,77 & 6,29 & $-7{,}80$ & Không đạt (FAIL) \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Báo cáo đánh giá từ \texttt{src/eval/cli.py kitti} trên 200 mẫu KITTI 3D~\cite{geiger2012_kitti}.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Phân tích sai số khoảng cách theo lớp phương tiện với chế độ Pinhole HEIGHT}
+\label{tab:kitti_per_class}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{2.8cm}C{1.8cm}C{1.65cm}C{1.65cm}C{2.1cm}L@{}}
+\toprule
+\textbf{Lớp phương tiện} & \textbf{Số lượng ($n$)} & \textbf{MAE (m)} & \textbf{RMSE (m)} & \textbf{Median AE (m)} & \textbf{Bias (m)} \\
+\midrule
+\texttt{car} (gồm \texttt{Van}) & 519 & 2,99 & 3,82 & 2,44 & $-2{,}91$ \\
+\texttt{truck} & 8 & 7,13 & 7,95 & 6,16 & $-5{,}32$ \\
+\texttt{bus} / \texttt{motorcycle} & 0 & --- & --- & --- & Không có mẫu trong tập lọc \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Báo cáo đánh giá từ \texttt{src/eval/cli.py kitti} trên 200 mẫu KITTI 3D~\cite{geiger2012_kitti}.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth, keepaspectratio]{figures/fig_kitti_comparison_print.png}
+\caption{Biểu đồ so sánh sai số Pinhole HEIGHT với WIDTH và phân tích theo lớp xe trên KITTI 3D}
+\label{fig:kitti_chart}
+\figuresource{Nhóm thực hiện vẽ từ số liệu đo đạc tại Bảng~\ref{tab:kitti_height_width} và Bảng~\ref{tab:kitti_per_class}.}
+\end{figure}
+
+Từ Bảng~\ref{tab:kitti_height_width}, Bảng~\ref{tab:kitti_per_class} và Hình~\ref{fig:kitti_chart}, có thể rút ra bốn nhận định định lượng quan trọng:
+\begin{enumerate}
+    \item \textbf{Ưu thế rõ rệt của chế độ \texttt{HEIGHT}:} Phương pháp Pinhole theo chiều cao đạt $\text{MAE} = 3{,}05\text{ m}$ (vượt ngưỡng mục tiêu $\le 3{,}50\text{ m}$), giảm tới \textbf{61,3\%} sai số so với chế độ theo chiều rộng ($\text{MAE} = 7{,}88\text{ m}$). Nguyên nhân vật lý là chiều rộng khung bao 2D biến thiên mạnh khi phương tiện chạy chéo góc hoặc quay thân xe (chiếu thêm phần hông xe), trong khi chiều cao khung bao ổn định hơn nhiều.
+    \item \textbf{Bản chất của độ lệch âm ($\text{Bias} = -2{,}95\text{ m}$):} Độ lệch âm cho thấy mô hình có xu hướng ước lượng khoảng cách ngắn hơn khoảng cách LiDAR thực tế --- thiên hướng bảo thủ có lợi cho cảnh báo sớm nhưng có thể làm tăng cảnh báo ở biên ngưỡng. Vì thực nghiệm KITTI đã sử dụng tiêu cự hiệu chuẩn chính xác $f_y$, sai lệch hệ thống gần bằng MAE này không xuất phát từ lỗi tiêu cự mà chủ yếu do sự chênh lệch giữa chiều cao tham chiếu cố định ($H_{\mathrm{real}} = 1{,}50\text{ m}$ áp chung cho cả xe con thấp và xe \texttt{Van} cao hơn) cùng sai khác giữa hình chiếu khung bao 2D với tâm 3D LiDAR. Do đó, sai số này có thể giảm mạnh nếu hiệu chuẩn hệ số tỷ lệ hoặc chiều cao tham chiếu riêng theo phân khúc xe.
+    \item \textbf{Giới hạn cỡ mẫu và lớp xe chưa được kiểm chứng:} Sai số của lớp \texttt{truck} cao hơn đáng kể ($\text{MAE} = 7{,}13\text{ m}$) nhưng chỉ có $8$ mẫu nên chỉ mang ý nghĩa quan sát sơ bộ; đồng thời tập con $200$ mẫu không chứa đối tượng \texttt{bus} và \texttt{motorcycle} hợp lệ nào, do đó hai lớp này chưa được kiểm chứng định lượng sai số khoảng cách.
+    \item \textbf{Sai biệt miền dữ liệu (\textit{Domain Shift}):} KITTI 3D được thu thập trên hạ tầng giao thông Đức với kích thước đội xe châu Âu và camera đã hiệu chuẩn phòng thí nghiệm, khác với đội xe đa dạng và camera hành trình phổ thông tại Việt Nam.
+\end{enumerate}
+
+\section{Đánh giá hiệu năng thời gian thực và tỷ lệ báo giả trên video cao tốc}
+\label{sec:eval_dashcam}
+
+Bộ benchmark vận hành trên video hành trình được thực thi qua lệnh \texttt{python -m src.eval.cli dashcam} ở độ phân giải chuẩn hóa $1280\times 720$ trên GPU CUDA với hai thước đo độ tin cậy được định nghĩa tường minh trong \texttt{src/eval/dashcam.py}:
+\begin{itemize}
+    \item \textbf{Độ ổn định theo dõi xe dẫn đầu (\textit{Lead Track Stability}):} Đếm số lần đổi định danh (\texttt{IDSW}) khi cả hai khung hình liên tiếp $t-1$ và $t$ đều có xe dẫn đầu, mã \texttt{track\_id} thay đổi nhưng hai khung bao trùng lắp với ngưỡng mặc định $\text{IoU} \ge 0{,}30$ (\texttt{DEFAULT\_\allowbreak SWITCH\_\allowbreak IOU\_\allowbreak THRESHOLD} trong \texttt{src/\allowbreak eval/\allowbreak dashcam.py}); tỷ lệ ổn định bằng $(1 - \text{IDSW} / N_{\text{lead}}) \times 100\%$. Lưu ý rằng một khung hình bị mất phát hiện tạm thời sẽ đặt lại bộ nhớ khung trước nên không bị cộng thành \texttt{IDSW} liên tiếp.
+    \item \textbf{Tỷ lệ báo động giả (\textit{False Positive Rate}, FPR):} Định nghĩa trên clip lái xe an toàn bằng tỷ lệ số khung hình phát sinh cảnh báo mức \texttt{DANGER} trên tổng số khung hình: $\text{FPR} = (N_{\text{DANGER}} / N_{\text{total}}) \times 100\%$ (không tính khung mức \texttt{WARNING}).
+\end{itemize}
+
+Số liệu đo đạc chi tiết cho từng kịch bản và tổng hợp cả ba clip được trình bày tại Bảng~\ref{tab:dashcam_benchmark} và minh họa tại Hình~\ref{fig:dashcam_chart}.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả benchmark hiệu năng và độ tin cậy trên 3 video cao tốc ($1280\times 720$, GPU RTX 4060 Laptop CUDA)}
+\label{tab:dashcam_benchmark}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}LC{2.1cm}C{2.1cm}C{2.3cm}C{2.2cm}@{}}
+\toprule
+\textbf{Chỉ số đo đạc} & \textbf{\texttt{demo}} & \textbf{\texttt{demo2}} & \textbf{\texttt{demo3} (an toàn)} & \textbf{Tổng thể} \\
+\midrule
+Tổng số khung hình & 1.500 & 1.204 & 308 & \textbf{3.012} \\
+Tốc độ xử lý trung bình (FPS) & 31,98 & 38,40 & 37,52 & \textbf{34,83} \\
+Thời gian suy luận trung bình (ms) & 25,54 & 20,62 & 21,09 & --- \\
+Số khung có xe dẫn đầu ($N_{\text{lead}}$) & 223 & 759 & 109 & \textbf{1.091} \\
+Số lần đổi định danh (IDSW) & 0 & 0 & 5 & \textbf{5} \\
+Độ ổn định theo dõi (\%) & 100,00 & 100,00 & 95,41 & \textbf{99,54} \\
+Số khung báo mức DANGER & 165 & 254 & 0 & 419 \\
+Tỷ lệ báo động giả FPR (\%) & --- & --- & \textbf{0,00} & \textbf{0,00} \\
+Khoảng cách nhỏ nhất (m) & 2,77 & 2,70 & 12,56 & --- \\
+TTC nhỏ nhất (s) & 0,95 & 2,18 & 0,97 & --- \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Báo cáo từ \texttt{src/eval/cli.py dashcam} chạy trên GPU NVIDIA RTX 4060 Laptop (CUDA) với \texttt{yolo11s.pt} và BoT-SORT.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth, keepaspectratio]{figures/fig_dashcam_benchmark_print.png}
+\caption{Biểu đồ hiệu năng xử lý FPS, độ ổn định định danh và tỷ lệ báo động giả trên 3 clip cao tốc}
+\label{fig:dashcam_chart}
+\figuresource{Nhóm thực hiện tổng hợp từ số liệu đo đạc tại Bảng~\ref{tab:dashcam_benchmark}.}
+\end{figure}
+
+Kết quả tại Bảng~\ref{tab:dashcam_benchmark} và Hình~\ref{fig:dashcam_chart} khẳng định ba điểm nổi bật cùng phép đo đối chiếu trên CPU thuần:
+\begin{itemize}
+    \item \textbf{Đáp ứng tốt thời gian thực trên GPU:} Tốc độ xử lý tổng thể trên GPU NVIDIA GeForce RTX 4060 Laptop đạt \textbf{34,83 FPS} (dao động $31{,}98\text{--}38{,}40\text{ FPS}$, thời gian suy luận thuần $20{,}62\text{--}25{,}54\text{ ms/frame}$), vượt xa ngưỡng mục tiêu $\ge 20\text{ FPS}$.
+    \item \textbf{Đối chiếu hiệu năng dự phòng trên CPU thuần:} Khi chạy lõi CLI ở chế độ \texttt{-{}-device cpu} trên bộ xử lý \textbf{Intel Core i7-13620H} ($100$ khung hình đoạn đường thoáng, ghi nhận $4$ đối tượng theo dõi, $0$ khung có xe dẫn đầu và $0$ cảnh báo), tốc độ trung bình đạt \textbf{15,83 FPS} với thời gian suy luận \textbf{56,44 ms/frame} --- chậm hơn khoảng $2{,}2\times$ so với GPU CUDA và thấp hơn ngưỡng $20\text{ FPS}$. Kết quả đo trực tiếp này khẳng định vai trò thiết yếu của tăng tốc phần cứng GPU (hoặc lượng tử hóa biên) khi triển khai thực tế.
+    \item \textbf{Độ ổn định định danh rất cao:} BoT-SORT kết hợp bù chuyển động camera đạt độ ổn định tổng thể \textbf{99,54\%} ($5$ lần đổi ID trên $1.091$ khung có xe dẫn đầu, toàn bộ xảy ra trên \texttt{demo3}), vượt mục tiêu $\ge 90\%$.
+    \item \textbf{Hiệu quả chặn báo giả của Debounce:} Trên clip an toàn \texttt{demo3}, dù có thời điểm khoảng cách giảm xuống $12{,}56\text{ m}$ (nằm dưới ngưỡng \texttt{WARNING} $25\text{ m}$) và xuất hiện nhiễu thoáng qua làm $\text{TTC}$ xuống $0{,}97\text{ s}$, cơ chế \texttt{Debounce} 3 khung hình liên tiếp đã chặn triệt để cảnh báo \texttt{DANGER} giả ($\text{FPR} = \mathbf{0{,}00\%}$). Tuy nhiên, do \texttt{demo3} chỉ dài $308$ khung hình ($\approx 10\text{ s}$), kết quả này mới mang tính xác minh sơ bộ, chưa đủ khẳng định tỷ lệ báo giả khi vận hành dài giờ trên nhiều điều kiện thời tiết.
+\end{itemize}
+
+\section{Đánh giá định tính theo kịch bản và giới hạn đo đạc}
+\label{sec:eval_dinh_tinh}
+
+\subsection{Minh họa vận hành thực tế trên giao diện Web Dashboard và video cao tốc}
+\label{subsec:minh_hoa_kich_ban}
+
+Toàn bộ hình ảnh minh chứng dưới đây đã được xử lý ẩn danh biển số phương tiện nhằm tuân thủ nguyên tắc bảo vệ quyền riêng tư và tối ưu độ tương phản phục vụ in ấn đen trắng.
+
+\textbf{Kịch bản 1 --- Chuyển trạng thái \texttt{WARNING} $\to$ \texttt{DANGER} với lớp phủ viền và banner cảnh báo động trên cao tốc Việt Nam:} Hình~\ref{fig:demo_overlay_seq} ghi nhận trực tiếp chuỗi leo thang cảnh báo của phiên bản hoàn thiện (\texttt{enable\_\allowbreak alert\_\allowbreak overlay = True}) trên video dashcam 70mai tại cao tốc Việt Nam. Tại khung hình thứ $282$ (Hình~\ref{fig:demo_overlay_seq}a), hệ thống hiển thị viền cam $8\text{ px}$, banner \texttt{WARNING | KEEP SAFE DISTANCE | d=3.7m | TTC=4.9s} và vùng ROI màu cam dẫn tới xe dẫn đầu \texttt{[LEAD] \#5} (đếm đồng thời $5$ xe: \texttt{L:0 C:3 R:2}). Sau đúng \textbf{3 khung hình liên tiếp} thỏa điều kiện rủi ro cao (cơ chế Debounce), tại khung hình thứ $285$ (Hình~\ref{fig:demo_overlay_seq}b), hệ thống lập tức chuyển sang viền đỏ $14\text{ px}$ nhấp nháy, vùng ROI đỏ và banner \texttt{DANGER | COLLISION RISK! | d=3.7m | TTC=INF} (kích hoạt theo luật \texttt{OR} khi $d < 12\text{ m}$ dù $v_{\mathrm{rel}} = +0{,}1\text{ m/s}$). Cần lưu ý rằng thông số HUD trong hai ảnh snapshot này ($9{,}9\text{--}12{,}8\text{ FPS}$, thời gian suy luận lõi $77{,}9\text{--}101{,}4\text{ ms}$) được ghi nhận từ phiên chạy dự phòng không dùng GPU CUDA (tương đương vùng tốc độ CPU), tách biệt với bài đo hiệu năng CLI trên GPU RTX 4060 Laptop ở Mục~\ref{sec:eval_dashcam}.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth, keepaspectratio]{figures/demo_overlay_warning_print.jpg}\\
+    {\footnotesize (a) Khung 282 --- Trạng thái \texttt{WARNING}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth, keepaspectratio]{figures/demo_overlay_danger_print.jpg}\\
+    {\footnotesize (b) Khung 285 --- Leo thang \texttt{DANGER} (+3 khung)}
+\end{minipage}
+\caption{Minh họa lớp phủ viền và banner cảnh báo động trên cao tốc Việt Nam: (a) Khung 282 ở mức \texttt{WARNING} và (b) Khung 285 leo thang lên \texttt{DANGER} sau 3 khung Debounce (đã ẩn danh biển số)}
+\label{fig:demo_overlay_seq}
+\figuresource{Nhóm thực hiện trích xuất từ ảnh snapshot tự động trong thư mục \texttt{outputs/snapshots/} của phiên bản hoàn thiện.}
+\end{figure}
+
+\textbf{Kịch bản 2 --- Giao diện Web Dashboard Streamlit giám sát tình huống bám đuôi:} Hình~\ref{fig:demo_dashboard} (chụp ở phiên bản trước khi bật lớp phủ viền/banner động) ghi nhận giao diện Web Dashboard Streamlit chạy trên video cao tốc Việt Nam ở chế độ nền tối ưu in ấn. Hệ thống đạt $30{,}5\text{ FPS}$, xác định xe dẫn đầu \texttt{[LEAD] \#68} trong vùng ROI, hiển thị mức rủi ro \texttt{DANGER} ($d = 3{,}4\text{ m}$, $\text{TTC} = 3{,}4\text{ s}$), mật độ cục bộ \texttt{1 (0/1/0)} cùng hai biểu đồ trượt khoảng cách/TTC và phân bố ba vùng ở nửa dưới màn hình.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\linewidth, keepaspectratio]{figures/demo_streamlit_dashboard_print.jpg}
+\caption{Giao diện Web Dashboard Streamlit xử lý tình huống bám đuôi trên cao tốc Việt Nam (bản tối ưu in ấn, đã ẩn danh biển số)}
+\label{fig:demo_dashboard}
+\figuresource{Nhóm thực hiện chụp màn hình chạy thực tế \texttt{streamlit run src/app/dashboard.py}.}
+\end{figure}
+
+\textbf{Kịch bản 3 --- Xe SUV chuyển làn tạt đầu ở cự ly gần:} Hình~\ref{fig:demo_danger} (chụp ở chế độ tắt viền/banner để quan sát gọn khung cảnh) minh họa tình huống xe SUV (\texttt{\#98}) cắt mặt vào vùng ROI ở khoảng cách ước lượng $3{,}4\text{ m}$ ($36{,}9\text{ FPS}$, suy luận $27{,}1\text{ ms}$). Trên HUD góc trên trái, $v_{\mathrm{rel}} = +0{,}2\text{ m/s} \le 0{,}5\text{ m/s}$ nên $\text{TTC} = \text{INF}$, nhưng hệ thống vẫn kích hoạt ngay \texttt{DANGER} nhờ điều kiện \texttt{OR} theo khoảng cách ($d < 12\text{ m}$) và đếm đúng $4$ xe (\texttt{L:1 C:3 R:0}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth, keepaspectratio]{figures/demo_danger_cut_in_print.jpg}
+\caption{Tình huống \texttt{DANGER} khi xe SUV tạt đầu ở cự ly rất gần (đã ẩn danh biển số)}
+\label{fig:demo_danger}
+\figuresource{Nhóm thực hiện trích xuất từ video đầu ra của hệ thống HighwayGuard AI.}
+\end{figure}
+
+\textbf{Kịch bản 4 --- Tiếp cận nhanh xe tải và quan sát giới hạn trên xe đầu kéo:} Hình~\ref{fig:demo_warning} thể hiện tình huống tiếp cận nhanh xe tải phía trước (\texttt{[LEAD] \#77 truck}) ở cự ly $7{,}2\text{ m}$ với $v_{\mathrm{rel}} = +6{,}9\text{ m/s}$ và $\text{TTC} = 1{,}0\text{ s}$ ($25{,}2\text{ FPS}$), đang ở mức \texttt{WARNING} trong quá trình leo thang qua bộ đếm \texttt{Debounce}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth, keepaspectratio]{figures/demo_warning_truck_approach_print.jpg}
+\caption{Tình huống \texttt{WARNING} khi tiếp cận nhanh xe tải phía trước (đã cắt khung hiển thị chuẩn)}
+\label{fig:demo_warning}
+\figuresource{Nhóm thực hiện trích xuất trực tiếp từ khung hình video gắn nhãn của hệ thống.}
+\end{figure}
+
+Quan sát kỹ Hình~\ref{fig:demo_warning} còn bộc lộ một hiện tượng kỹ thuật đáng giá cần ghi nhận khách quan: ở cạnh dưới khung hình, bộ phát hiện YOLO11s pretrained COCO nhận diện nhầm chính nắp capo trắng rộng của xe đầu kéo ghi hình thành khung xanh dương \texttt{\#84 car 0.45 5.4m}, làm bộ đếm tổng thể trên HUD tăng sai từ \texttt{C:1} thành \texttt{C:2}. Tuy nhiên, do điểm \texttt{bottom-center} của nắp capo nằm ngoài cạnh đáy hình thang ROI ($y_{\mathrm{bottom}} = 0{,}95$), đối tượng giả này không chiếm quyền xe dẫn đầu và không gây cảnh báo \texttt{DANGER} sai. Phát hiện thực nghiệm này cho thấy tác dụng thực tế của bộ lọc ROI, đồng thời chỉ ra sự cần thiết của cơ chế mặt nạ che phần đầu xe chủ (\textit{ego-hood mask}) khi lắp đặt trên xe tải hoặc xe đầu kéo.
+
+\subsection{Minh bạch các hạng mục chưa đo đạc định lượng}
+\label{subsec:gioi_han_do}
+
+Để bảo đảm tính khách quan học thuật, nhóm công bố rõ bốn hạng mục chưa được đo đạc định lượng đầy đủ trong phạm vi hiện tại:
+\begin{enumerate}
+    \item Tỷ lệ bỏ sót cảnh báo (\textbf{FNR}) và độ trễ cảnh báo tính bằng mili giây trên một tập video sự kiện được gán nhãn mốc thời gian nguy hiểm chuẩn.
+    \item Sai số định lượng của bộ đếm số lượng phương tiện theo ba vùng Trái --- Giữa --- Phải so với đếm thủ công từng khung hình.
+    \item Kết quả đánh giá đầu --- cuối chế độ \texttt{-{}-mode detector} (YOLO + Pinhole kết hợp) trên toàn bộ $200$ mẫu KITTI 3D.
+    \item Bảng benchmark đầy đủ trên $200$ mẫu KITTI của tùy chọn \textbf{Depth Anything V2 Small}~\cite{yang2024_depthanythingv2} (mới kiểm tra chức năng sơ bộ do chi phí suy luận đơn khung lớn).
+\end{enumerate}

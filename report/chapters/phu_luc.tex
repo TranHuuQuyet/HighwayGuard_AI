@@ -1,0 +1,77 @@
+\chapter{Mã nguồn, hướng dẫn tái lập và tài nguyên minh chứng}
+\label{app:tai_lap}
+
+\section{Kho mã nguồn và bộ video trình diễn}
+\label{sec:app_links}
+
+Toàn bộ mã nguồn nguyên mẫu \textbf{HighwayGuard AI} (giấy phép MIT), đặc tả yêu cầu phần mềm (\texttt{docs/SRS.md}), bộ $106$ kiểm thử đơn vị tự động và bộ video kết quả chạy thực tế được lưu trữ công khai tại các địa chỉ sau:
+\begin{itemize}
+    \item \textbf{Kho mã nguồn GitHub:}\\*
+    \url{https://github.com/TranHuuQuyet/HighwayGuard_AI}
+    \item \textbf{Thư mục video demo và ảnh snapshot kết quả thực nghiệm (Google Drive):}\\*
+    \url{https://drive.google.com/drive/folders/1XFgELMmeIXPkreVTIpJUizA0rFpeZT9d}
+\end{itemize}
+
+\section{Cấu trúc tổ chức thư mục mã nguồn}
+\label{sec:app_tree}
+
+Cấu trúc phân tầng các tệp chính trong kho mã nguồn được mô tả tại Đoạn mã~\ref{lst:repo_tree}.
+
+\begin{lstlisting}[float=htbp, language={}, columns=fixed, keepspaces=true, caption={Cấu trúc thư mục mã nguồn chính của dự án HighwayGuard AI}, label={lst:repo_tree}]
+HighwayGuard_AI/
+|-- .github/workflows/ci.yml  # CI (Python 3.10 & 3.11)
+|-- docs/
+|   |-- images/               # Demo screenshots
+|   +-- SRS.md                # Software SRS v1.1.0
+|-- proposal.md               # Project proposal
+|-- pyproject.toml            # Packaging & optional extras
+|-- requirements.txt          # Core dependencies
+|-- src/
+|   |-- core/                 # CV, Pinhole, Kalman, Audio
+|   |-- storage/              # SQLite WAL, JPEG, safe CSV
+|   |-- app/                  # Streamlit UI & controller
+|   +-- eval/                 # KITTI & Dashcam benchmark
++-- tests/                    # 106 offline CPU unit tests
+\end{lstlisting}
+
+\section{Lệnh cài đặt và tái lập thực nghiệm}
+\label{sec:app_commands}
+
+Để cài đặt môi trường, chạy toàn bộ $106$ kiểm thử tự động trên CPU, vận hành giao diện Web Dashboard và tái lập các bảng số liệu đánh giá trong Chương~\ref{ch:thuc_nghiem}, thực thi tuần tự các câu lệnh tại Đoạn mã~\ref{lst:repro_cmds}.
+
+\begin{lstlisting}[float=htbp, language=bash, caption={Các câu lệnh cài đặt, kiểm thử tự động và tái lập benchmark của hệ thống}, label={lst:repro_cmds}]
+# 1. Setup virtual environment (Python 3.10 or 3.11)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip && pip install -r requirements.txt
+
+# Optional: Depth Anything V2 or bundled ffmpeg audio mux
+pip install -e ".[depth]"
+pip install -e ".[audio]"
+
+# 2. Run all 106 offline CPU unit tests
+pytest tests/ -v
+
+# 3. Launch Streamlit Web Dashboard
+streamlit run src/app/dashboard.py
+
+# 4. Run core CLI pipeline and export annotated MP4
+python -m src.core.cli \
+  --input data/samples/highway_demo.mp4 \
+  --output outputs/highway_annotated.mp4 \
+  --model yolo11s.pt --device auto --no-display
+
+# 5. Reproduce KITTI 3D evaluation (200 samples, oracle)
+python -m src.eval.cli kitti \
+  --dataset-dir data/kitti/training \
+  --mode oracle --max-samples 200 \
+  --output-dir outputs/eval_kitti
+
+# 6. Reproduce 3-clip Highway Dashcam GPU benchmark
+python -m src.eval.cli dashcam \
+  --videos data/samples/demo.mp4 \
+  --videos data/samples/demo2.mp4 \
+  --safe-videos data/samples/demo3.mp4 \
+  --model yolo11s.pt --device auto \
+  --output-dir outputs/eval_dashcam
+\end{lstlisting}
