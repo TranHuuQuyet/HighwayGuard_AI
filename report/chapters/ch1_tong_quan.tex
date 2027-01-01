@@ -1,0 +1,126 @@
+\chapter{Tổng quan bài toán}
+\label{ch:tong_quan}
+
+\section{Bối cảnh thực tiễn và tính cấp thiết}
+\label{sec:boi_canh}
+
+Trong hệ thống vận tải đường bộ hiện đại, các tuyến cao tốc được thiết kế cho lưu thông liên tục với vận tốc khai thác lớn từ $60$ đến $120\text{ km/h}$ ($16{,}7$ đến $33{,}3\text{ m/s}$). Ở dải vận tốc này, chỉ riêng quãng đường phương tiện di chuyển trong thời gian nhận thức và phản ứng của người lái (PRT, thường từ $1{,}0$ đến $2{,}5\text{ s}$) đã đạt từ $20\text{ m}$ đến trên $80\text{ m}$ trước khi lực phanh thực sự có tác dụng. Khi dòng xe lưu thông với mật độ cao, hành vi bám đuôi hoặc một tình huống giảm tốc đột ngột, chuyển làn tạt đầu của xe phía trước rất dễ gây ra chuỗi va chạm liên hoàn nghiêm trọng.
+
+Nhằm nâng cao an toàn giao thông trên đường bộ, đặc biệt là hệ thống đường cao tốc đang mở rộng nhanh tại Việt Nam, Bộ Giao thông Vận tải đã ban hành Thông tư 38/2024/TT-BGTVT quy định về tốc độ và khoảng cách an toàn tối thiểu giữa hai phương tiện trong điều kiện mặt đường khô ráo, không có sương mù, mặt đường không trơn trượt và tầm nhìn bảo đảm~\cite{tt38_2024}. Riêng khi mặt đường ướt, mưa, sương mù hoặc đường có độ dốc lớn, đường cong, người điều khiển phương tiện phải chủ động tăng khoảng cách an toàn lớn hơn trị số tối thiểu ghi trên biển báo. Từ các mốc khoảng cách tối thiểu $s$ và tốc độ cận trên $V$ ($\text{km/h}$), ta quy đổi sang vận tốc $v = V / 3{,}6$ ($\text{m/s}$) để tính giãn cách thời gian tương ứng $h = s / v$, như tổng hợp tại Bảng~\ref{tab:tt38_khoang_cach}.
+
+\begin{table}[htbp]
+\centering
+\caption{Khoảng cách an toàn tối thiểu trên mặt đường khô ráo theo Thông tư 38/2024/TT-BGTVT và giãn cách thời gian tương ứng}
+\label{tab:tt38_khoang_cach}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}C{3.4cm}C{3.4cm}C{3.2cm}L@{}}
+\toprule
+\textbf{Dải tốc độ $V$ (km/h)} & \textbf{Khoảng cách tối thiểu $s$ (m)} & \textbf{Giãn cách $h$ tại cận trên (s)} & \textbf{Ghi chú vận hành theo Điều 11} \\
+\midrule
+$V < 60$ & Chủ động điều chỉnh & Phụ thuộc mật độ & Bảo đảm không va chạm tùy tình huống thực tế \\
+$V = 60$ & 35 & 2,10 & Tương ứng $v = 16{,}67\text{ m/s}$ \\
+$60 < V \le 80$ & 55 & 2,48 & Tương ứng $v = 22{,}22\text{ m/s}$ \\
+$80 < V \le 100$ & 70 & 2,52 & Tương ứng $v = 27{,}78\text{ m/s}$ \\
+$100 < V \le 120$ & 100 & 3,00 & Tương ứng $v = 33{,}33\text{ m/s}$ \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Tổng hợp từ Điều 11 Thông tư 38/2024/TT-BGTVT~\cite{tt38_2024}; cột giãn cách thời gian $h = s / (V / 3{,}6)$ do nhóm tính toán.}
+\end{table}
+
+Song song với quy chuẩn khoảng cách, Nghị định 168/2024/NĐ-CP quy định chế tài xử phạt nghiêm khắc đối với hành vi không giữ khoảng cách an toàn trên đường cao tốc: người điều khiển xe ô tô vi phạm bị phạt tiền từ $4$ đến $6$ triệu đồng và trừ $2$ điểm giấy phép lái xe; trường hợp không giữ khoảng cách an toàn gây tai nạn giao thông bị phạt từ $20$ đến $22$ triệu đồng và trừ $10$ điểm giấy phép lái xe~\cite{nd168_2024}. Thực tế triển khai các hệ thống camera giám sát tích hợp AI trên nhiều tuyến cao tốc Việt Nam giúp tăng cường khả năng phát hiện vi phạm và phạt nguội, song đồng thời bộc lộ một bất cập đáng chú ý: mắt thường của người lái rất khó ước lượng chính xác khoảng cách ở tốc độ cao, khiến không ít tài xế lo ngại vi phạm hoặc rơi vào trạng thái căng thẳng kéo dài.
+
+Từ góc nhìn của Hệ thống Giao thông Thông minh (ITS), hệ thống camera cố định dọc tuyến chủ yếu phục vụ mục tiêu thu thập dữ liệu cho Trung tâm quản lý giao thông (TMC) và cưỡng chế hậu kiểm~\cite{vanhongtan2006, levanquocanh_lec02}, chứ không trực tiếp cảnh báo tức thời trong cabin cho từng phương tiện. Trong khi đó, đa số ô tô lưu thông tại Việt Nam đã được trang bị sẵn camera hành trình (dashcam) phổ thông nhưng mới chỉ dừng ở chức năng ghi hình thụ động. Do đó, nghiên cứu giải pháp khai thác nguồn dữ liệu hình ảnh từ camera hành trình kết hợp Thị giác Máy tính (CV) và Học sâu để giám sát dòng xe xung quanh và cảnh báo va chạm sớm (FCW) mang tính cấp thiết và thực tiễn cao.
+
+\section{Tổng quan công nghệ quan trắc giao thông và khoảng trống nghiên cứu}
+\label{sec:tong_quan_cong_nghe}
+
+Hệ thống quan trắc giao thông (\textit{Traffic Surveillance}) đóng vai trò ``đôi mắt'' cung cấp dữ liệu đầu vào thời gian thực cho toàn bộ kiến trúc ITS, đặc biệt là Hệ thống quản lý giao thông tiên tiến (ATMS), điều khiển tín hiệu, phát hiện sự cố và cung cấp thông tin cho người tham gia giao thông~\cite{vanhongtan2006, levanquocanh_lec02}. Theo phân loại tiêu chuẩn trong \textit{Traffic Detector Handbook} của Cục Quản lý Đường cao tốc Liên bang Hoa Kỳ (FHWA) và bài giảng học phần ITS, các công nghệ thu thập dữ liệu giao thông được chia thành ba nhóm chính~\cite{klein2006_tdh, levanquocanh_lec02}:
+
+\begin{itemize}
+    \item \textbf{Nhóm cảm biến xâm nhập (\textit{Intrusive / In-roadway sensors}):} Lắp đặt trực tiếp bên trong hoặc trên bề mặt kết cấu mặt đường, tiêu biểu gồm vòng cảm ứng từ (\textit{inductive loop}), cảm biến áp điện (\textit{piezoelectric}), ống khí nén (\textit{pneumatic road tube}) và cảm biến từ kế. Nhóm này đo đếm chính xác tại điểm cố định nhưng đòi hỏi cắt mặt đường khi thi công và bảo trì, gây gián đoạn dòng xe.
+    \item \textbf{Nhóm cảm biến không xâm nhập (\textit{Non-intrusive / Over-roadway sensors}):} Gắn trên giá long môn, cột đèn hoặc bên lề đường mà không tác động kết cấu mặt đường, tiêu biểu gồm radar vi sóng (Doppler liên tục hoặc FMCW), cảm biến hồng ngoại, siêu âm, âm thanh và camera xử lý hình ảnh video (VIP). Riêng radar Doppler sóng liên tục và cảm biến áp điện truyền thống không phát hiện được xe đang dừng hẳn.
+    \item \textbf{Nhóm công nghệ tách khỏi đường (\textit{Off-roadway / Mobile probe technologies}):} Thu thập dữ liệu trực tiếp từ chính phương tiện đang di chuyển trên mạng lưới, bao gồm dữ liệu xe thăm dò (FCD), định vị vệ tinh GPS, thiết bị trên xe gắn kết nối mạng và camera hành trình tích hợp thị giác máy tính.
+\end{itemize}
+
+Sự khác biệt kỹ thuật giữa ba nhóm công nghệ quan trắc nói trên được đối chiếu chi tiết tại Bảng~\ref{tab:so_sanh_cam_bien}.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh ba nhóm công nghệ thu thập dữ liệu quan trắc giao thông trong ITS}
+\label{tab:so_sanh_cam_bien}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{2.3cm}P{2.7cm}P{2.9cm}LL@{}}
+\toprule
+\textbf{Nhóm công nghệ} & \textbf{Thiết bị tiêu biểu} & \textbf{Thông số chính thu được} & \textbf{Ưu điểm nổi bật} & \textbf{Hạn chế chính} \\
+\midrule
+Xâm nhập mặt đường & Vòng cảm ứng từ, cảm biến áp điện, ống hơi & Lưu lượng, độ chiếm dụng, tốc độ (vòng đôi), phân loại trục & Độ tin cậy cao tại mặt cắt, ít chịu ảnh hưởng thời tiết và ánh sáng & Phải cắt mặt đường, chi phí bảo trì cao, dễ hỏng khi mặt đường xuống cấp \\
+\addlinespace[3pt]
+Không xâm nhập & Radar FMCW, hồng ngoại, siêu âm, camera VIP & Lưu lượng, tốc độ, mật độ vùng quan sát, phân loại xe, phát hiện sự cố & Lắp đặt không cản trở giao thông; camera VIP cung cấp trực quan nhiều làn & Chi phí hạ tầng dọc tuyến cao; camera chịu ảnh hưởng mưa lớn, sương mù, thiếu sáng \\
+\addlinespace[3pt]
+Tách khỏi đường (Di động) & GPS/FCD, cảm biến trên xe, camera hành trình AI & Quỹ đạo, thời gian hành trình, khoảng cách xe trước, $v_{\mathrm{rel}}$, TTC & Độ phủ theo tuyến hành trình, không cần lắp đặt hạ tầng đường; hỗ trợ trực tiếp tài xế & Phụ thuộc tỷ lệ phương tiện trang bị; camera đơn mắt nhạy cảm góc đặt và tầm xa \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Tổng hợp từ FHWA Traffic Detector Handbook~\cite{klein2006_tdh} và Bài giảng 02 học phần ITS~\cite{levanquocanh_lec02}.}
+\end{table}
+
+Đối chiếu thực trạng triển khai cho thấy một khoảng trống nghiên cứu và ứng dụng rõ rệt:
+\begin{enumerate}
+    \item \textbf{Khoảng trống giữa hạ tầng và cabin:} Các hệ thống giám sát cố định tại hạ tầng (như mạng cảm biến vòng từ/radar hay camera AI phạt nguội) chỉ truyền dữ liệu về TMC phục vụ quản lý vĩ mô và hậu kiểm, chưa cung cấp cảnh báo va chạm trực tiếp theo thời gian thực cho người lái.
+    \item \textbf{Khoảng trống về tính mở và kiểm chứng định lượng:} Các hệ thống ADAS/FCW đơn mắt thương mại (như dòng sản phẩm Mobileye) đã chứng minh khả năng hỗ trợ lái xe hiệu quả nhưng là giải pháp đóng, chi phí cao và không công khai mã nguồn hay quy trình kiểm chứng cho mục đích đào tạo --- nghiên cứu.
+\end{enumerate}
+
+Do đó, đề tài hướng tới xây dựng một giải pháp mã nguồn mở, kiến trúc mô-đun hóa, có thể tái lập hoàn toàn và công bố minh bạch kết quả kiểm chứng định lượng giữa lý thuyết dòng xe ITS với thuật toán thị giác máy tính hiện đại.
+
+\section{Mục tiêu, phạm vi vận hành và phương pháp nghiên cứu}
+\label{sec:muc_tieu_pham_vi}
+
+\subsection{Phân tách bài toán hai tầng và mục tiêu định lượng}
+\label{subsec:phan_tach_hai_tang}
+
+Một điểm cốt lõi bảo đảm tính trung thực kỹ thuật của đề tài là phân tách rõ bài toán giám sát khoảng cách trên cao tốc thành hai tầng vật lý khác biệt:
+\begin{itemize}
+    \item \textbf{Tầng 1 --- Giám sát tuân thủ pháp lý ở tầm xa ($55\text{--}100\text{ m}$ cho dải $V > 60\text{ km/h}$, mốc $35\text{ m}$ tại $60\text{ km/h}$):} Để kết luận phương tiện có vi phạm Thông tư 38/2024/TT-BGTVT hay không, hệ thống bắt buộc phải biết chính xác tốc độ tức thời của xe chủ ($v_{\mathrm{ego}}$ từ GPS hoặc cổng OBD-II) và cần cảm biến đo khoảng cách tầm xa có sai số ổn định như radar sóng milimet hoặc LiDAR (vì sai số camera đơn mắt tăng theo bình phương khoảng cách, như sẽ chứng minh ở Chương~\ref{ch:co_so_ly_thuyet}).
+    \item \textbf{Tầng 2 --- Cảnh báo va chạm sớm khẩn cấp ở tầm gần ($5\text{--}40\text{ m}$):} Đây là vùng nguy hiểm trực tiếp khi xe bám đuôi quá sát, xe trước phanh gấp hoặc xe làn bên tạt đầu đột ngột. Nguyên mẫu \textbf{HighwayGuard AI} được thiết kế và kiểm chứng chuyên biệt cho tầng thứ hai này.
+\end{itemize}
+
+Trên cơ sở đề cương và tài liệu Đặc tả Yêu cầu Phần mềm (SRS) của dự án, các mục tiêu định lượng cần đạt được tóm tắt tại Bảng~\ref{tab:muc_tieu_dinh_luong}.
+
+\begin{table}[htbp]
+\centering
+\caption{Các chỉ tiêu đánh giá định lượng mục tiêu của nguyên mẫu HighwayGuard AI}
+\label{tab:muc_tieu_dinh_luong}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.8cm}P{4.3cm}C{2.4cm}L@{}}
+\toprule
+\textbf{Chỉ số mục tiêu} & \textbf{Nguồn dữ liệu kiểm chứng} & \textbf{Ngưỡng đạt} & \textbf{Ý nghĩa vận hành} \\
+\midrule
+Sai số khoảng cách (MAE) & Tập con KITTI 3D (tầm $5\text{--}40\text{ m}$, đối chiếu LiDAR) & $\le 3{,}50\text{ m}$ & Bảo đảm độ tin cậy tương đối cho ngưỡng cảnh báo tầm gần \\
+\addlinespace[2pt]
+Tốc độ xử lý (FPS) & Video dashcam $1280\times 720$ chạy CLI trên GPU CUDA & $\ge 20\text{ FPS}$ & Đáp ứng vận hành thời gian thực cho cảnh báo lái xe \\
+\addlinespace[2pt]
+Độ ổn định theo dõi xe dẫn đầu & Bộ video cao tốc thực tế (tỷ lệ khung không đổi ID) & $\ge 90\%$ & Hạn chế ngắt quãng bộ lọc làm mượt và reset Debounce \\
+\addlinespace[2pt]
+Tỷ lệ báo động giả (FPR) & Đoạn video lái xe bình thường an toàn (mức DANGER) & $< 5\%$ & Tránh gây nhiễu và mất niềm tin cho người lái \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Tổng hợp từ Đề cương dự án và tài liệu SRS phiên bản 1.1.0 của Nhóm Hữu Quyết.}
+\end{table}
+
+\subsection{Miền điều kiện vận hành thiết kế (ODD) và giới hạn phạm vi}
+\label{subsec:odd}
+
+Nguyên mẫu được định nghĩa trong miền điều kiện vận hành thiết kế (ODD) cụ thể:
+\begin{itemize}
+    \item \textbf{Môi trường ưu tiên:} Đường cao tốc vào ban ngày hoặc đủ sáng, mặt đường khô ráo, đoạn đường thẳng hoặc cong nhẹ phù hợp với vùng lọc làn đường hình thang tĩnh.
+    \item \textbf{Mức độ tự động hóa:} Hệ thống chỉ đóng vai trò hỗ trợ nhận thức và phát cảnh báo thị giác --- âm thanh (FCW), hoàn toàn \textbf{không} can thiệp hệ thống phanh tự động hay đánh lái, tương ứng cấp độ \textbf{SAE Level 0} theo phân loại SAE J3016~\cite{sae_j3016}.
+    \item \textbf{Chức năng quan trắc bổ trợ:} Ngoài cảnh báo xe dẫn đầu, hệ thống thực hiện thống kê tức thời số phương tiện quan sát được theo ba vùng ngang Trái --- Giữa --- Phải trong khung hình, đồng thời lưu trữ nhật ký sự kiện kèm ảnh chụp bằng chứng cục bộ.
+    \item \textbf{Giới hạn ngoài phạm vi:} Không huấn luyện lại trọng số YOLO trên dữ liệu riêng, chưa tích hợp đọc tốc độ xe chủ từ GPS/OBD-II và không thay thế thiết bị an toàn thương mại đã qua chứng nhận.
+\end{itemize}
+
+\subsection{Phương pháp nghiên cứu}
+\label{subsec:phuong_phap}
+
+Đề tài được triển khai theo quy trình bốn giai đoạn khép kín: (1) khảo sát hệ thống hóa lý thuyết quan trắc dòng giao thông ITS và khung pháp lý Việt Nam; (2) phân tích yêu cầu theo chuẩn SRS và thiết kế kiến trúc mô-đun tách biệt lõi xử lý khỏi giao diện; (3) cài đặt mã nguồn Python kèm bộ 106 kiểm thử đơn vị tự động chạy ngoại tuyến trên CPU để xác minh tính đúng đắn thuật toán; và (4) đánh giá định lượng trên tập con KITTI 3D cùng các đoạn video dashcam thực tế, phân tích trung thực sai số và giới hạn để đề xuất hướng hoàn thiện.

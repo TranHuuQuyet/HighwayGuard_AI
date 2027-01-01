@@ -1,0 +1,314 @@
+\chapter{Cơ sở lý thuyết và công nghệ}
+\label{ch:co_so_ly_thuyet}
+
+\section{Lý thuyết Hệ thống Giao thông Thông minh và thông số dòng xe}
+\label{sec:ly_thuyet_its}
+
+\subsection{Khung cấu trúc ITS và bốn thành phần hệ thống quan trắc}
+\label{subsec:khung_its}
+
+Theo giáo trình Hệ thống Giao thông Thông minh của TS. Văn Hồng Tấn và tài liệu học phần ITS, khái niệm ITS được hình thành từ sự giao thoa của ba thành tố cốt lõi~\cite{vanhongtan2006, levanquocanh_lec02}: \textit{Transportation} (hệ thống giao thông vận tải gồm con người, phương tiện và hạ tầng), \textit{Systems} (tiếp cận tư duy hệ thống có cấu trúc, tổ chức, vận hành và kiểm chứng) và \textit{Intelligence} (năng lực thu thập, xử lý, khai thác dữ liệu để hỗ trợ ra quyết định kịp thời).
+
+Một hệ thống quan trắc giao thông hoàn chỉnh bao gồm bốn thành phần liên kết chặt chẽ với nhau~\cite{vanhongtan2006, levanquocanh_lec02}, được minh họa cùng ánh xạ vào nguyên mẫu HighwayGuard AI tại Hình~\ref{fig:its_4components}:
+\begin{enumerate}
+    \item \textbf{Thành phần dò tìm (\textit{Detection / Sensing}):} Cảm biến thu nhận tín hiệu thô từ dòng phương tiện (vòng từ, radar, camera cố định hoặc camera hành trình gắn trên xe).
+    \item \textbf{Thành phần phần cứng (\textit{Hardware}):} Hạ tầng tính toán xử lý tín hiệu và suy luận thuật toán tại biên hoặc máy chủ trung tâm.
+    \item \textbf{Thành phần phần mềm (\textit{Software}):} Thuật toán phân tích tín hiệu, trích xuất thông số giao thông, đánh giá nguy cơ và giao diện trực quan hóa.
+    \item \textbf{Thành phần hệ thống thông tin (\textit{Information System}):} Cơ sở dữ liệu lưu trữ lịch sử, cơ chế tổng hợp báo cáo và truyền đạt thông tin tới người vận hành hoặc người lái.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.85cm and 0.65cm,
+    itsbox/.style={rectangle, draw=black, line width=0.9pt, rounded corners=3pt, fill=gray!10, text width=3.8cm, minimum height=1.35cm, align=center, font=\small\bfseries},
+    mapBox/.style={rectangle, draw=black!75, dashed, line width=0.75pt, rounded corners=2pt, fill=white, text width=3.8cm, minimum height=1.85cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2.5mm]}, line width=0.9pt, draw=black},
+    mapArr/.style={-{Stealth[length=2mm]}, dashed, line width=0.75pt, draw=black!75}
+]
+    \node[itsbox] (d) {1. Dò tìm\\{\normalfont\footnotesize (Detection)}};
+    \node[itsbox, right=of d] (h) {2. Phần cứng\\{\normalfont\footnotesize (Hardware)}};
+    \node[itsbox, right=of h] (s) {3. Phần mềm\\{\normalfont\footnotesize (Software)}};
+    \node[itsbox, right=of s] (i) {4. Hệ thống thông tin\\{\normalfont\footnotesize (Information)}};
+
+    \draw[arr] (d) -- (h);
+    \draw[arr] (h) -- (s);
+    \draw[arr] (s) -- (i);
+
+    \node[mapBox, below=of d] (md) {Camera hành trình\\(Dashcam) + mô hình\\YOLO11s / BoT-SORT};
+    \node[mapBox, below=of h] (mh) {Máy tính cục bộ,\\GPU NVIDIA CUDA\\(dự phòng MPS/CPU)};
+    \node[mapBox, below=of s] (ms) {Lõi xử lý (\texttt{src/core})\\ROI, Pinhole, Kalman,\\TTC và Dashboard};
+    \node[mapBox, below=of i] (mi) {CSDL SQLite WAL,\\ảnh JPEG, tệp CSV,\\cảnh báo thị giác--âm thanh};
+
+    \draw[mapArr] (d) -- (md);
+    \draw[mapArr] (h) -- (mh);
+    \draw[mapArr] (s) -- (ms);
+    \draw[mapArr] (i) -- (mi);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc bốn thành phần của hệ thống quan trắc ITS và ánh xạ vào HighwayGuard AI}
+\label{fig:its_4components}
+\figuresource{Nhóm thực hiện xây dựng dựa trên mô hình bốn thành phần quan trắc giao thông~\cite{vanhongtan2006, levanquocanh_lec02}.}
+\end{figure}
+
+\subsection{Bốn phương pháp quan trắc dòng giao thông}
+\label{subsec:bon_phuong_phap_quan_trac}
+
+Theo hệ thống phân loại của Gang-Len Chang được trình bày trong giáo trình ITS~\cite{vanhongtan2006, levanquocanh_lec02}, việc quan sát và thu thập dữ liệu dòng giao thông được tiến hành theo bốn phương pháp cơ bản:
+\begin{enumerate}
+    \item \textbf{Quan sát tại một điểm (\textit{Observation at a point}):} Đặt cảm biến tại một mặt cắt cố định (như vòng từ đơn hoặc camera đếm qua vạch ảo) để đo lưu lượng $q$, giãn cách thời gian $h$, độ chiếm dụng $\text{Occ}$ và tốc độ trung bình thời gian $v_t$.
+    \item \textbf{Quan sát trên một đoạn đường ngắn (\textit{Observation over a short section}, thường $\le 10\text{ m}$):} Sử dụng hai vòng cảm ứng từ đặt nối tiếp (vòng đôi) hoặc vùng dò hẹp của camera để đo trực tiếp vận tốc từng xe dựa trên chênh lệch thời điểm kích hoạt giữa hai điểm dò và suy ra chiều dài phương tiện.
+    \item \textbf{Quan sát dọc theo một đoạn đường dài (\textit{Observation along a length of road}, thường $\ge 0{,}5\text{ km}$):} Khảo sát từ trên cao (ảnh vệ tinh, thiết bị bay không người lái) hoặc so khớp phương tiện giữa hai trạm thu phí/camera đầu--cuối đoạn tuyến để đo trực tiếp mật độ không gian $k$, thời gian hành trình và tốc độ trung bình không gian $v_s$.
+    \item \textbf{Quan sát di động (\textit{Moving Observer Method}):} Sử dụng chính phương tiện đang hòa vào dòng giao thông làm nền tảng quan sát để ghi nhận trạng thái cục bộ quanh xe, số xe vượt và thời gian di chuyển. Nguyên mẫu \textbf{HighwayGuard AI} khai thác camera hành trình gắn trên phương tiện đang chuyển động, do đó thuộc trực tiếp nhóm \textbf{quan sát di động} trong khung lý thuyết ITS.
+\end{enumerate}
+
+\subsection{Các thông số dòng xe cốt lõi và liên hệ với khoảng cách an toàn}
+\label{subsec:thong_so_dong_xe}
+
+Lý thuyết dòng giao thông mô tả trạng thái vận hành của tuyến đường thông qua ba đại lượng vĩ mô cơ bản là lưu lượng $q$, mật độ $k$, tốc độ trung bình không gian $v_s$, cùng các đại lượng vi mô là giãn cách thời gian $h$, giãn cách không gian $s$ và độ chiếm dụng $\text{Occ}$~\cite{vanhongtan2006, levanquocanh_lec02, klein2006_tdh}.
+
+\textbf{Lưu lượng ($q$, xe/giờ/làn)} là số phương tiện $N$ đi qua một mặt cắt trong khoảng thời gian quan sát $T$ (giờ), đồng thời liên hệ nghịch đảo với giãn cách thời gian trung bình $\bar{h}$ (giây/xe):
+\begin{equation}
+\label{eq:flow}
+    q = \frac{N}{T} = \frac{3600}{\bar{h}}
+\end{equation}
+
+\textbf{Mật độ ($k$, xe/km/làn)} là số phương tiện $N$ hiện diện đồng thời trên một đoạn đường có chiều dài $L$ (km) tại một thời điểm tức thời, liên hệ trực tiếp với giãn cách không gian trung bình $\bar{s}$ (m/xe):
+\begin{equation}
+\label{eq:density}
+    k = \frac{N}{L} = \frac{1000}{\bar{s}}
+\end{equation}
+
+\textbf{Độ chiếm dụng ($\text{Occ}$)} là tỷ số không thứ nguyên thuộc đoạn $[0, 1]$ (thường biểu diễn dưới dạng phần trăm) của tổng thời gian vùng dò bị phương tiện chiếm chỗ trên tổng thời gian quan sát $T$, với $on_i$ là thời gian xe thứ $i$ đi qua vùng dò:
+\begin{equation}
+\label{eq:occupancy}
+    \text{Occ} = \frac{\sum_{i=1}^{N} on_i}{T}
+\end{equation}
+Trong thực tế vận hành trạm cảm biến mặt đường (như vòng từ đơn), mật độ $k$ khó đo trực tiếp trên đoạn dài nên được ước lượng gián tiếp từ tỷ số chiếm dụng không thứ nguyên $\text{Occ} \in [0, 1]$ theo chiều dài trung bình của phương tiện $\bar{L}_v$ và chiều dài có hiệu của vùng dò $L_{\mathrm{eff}}$~\cite{vanhongtan2006, klein2006_tdh}:
+\begin{equation}
+\label{eq:density_occ}
+    k = \frac{\text{Occ}}{\bar{L}_v + L_{\mathrm{eff}}}
+\end{equation}
+Lưu ý quan trọng khi ứng dụng Công thức~\eqref{eq:density_occ} là đơn vị của $\bar{L}_v + L_{\mathrm{eff}}$ cần được đồng nhất theo chiều dài tuyến (ví dụ km hoặc dặm), và giá trị lưu lượng thấp $q \approx 0$ có thể xảy ra ở cả hai thái cực trái ngược: dòng tự do thông thoáng ($\text{Occ} \approx 0\%$) hoặc ùn tắc hoàn toàn ($\text{Occ} \approx 100\%$).
+
+\textbf{Phân biệt tốc độ trung bình thời gian ($v_t$, TMS) và tốc độ trung bình không gian ($v_s$, SMS):} Với $N$ phương tiện đi qua mặt cắt có vận tốc tức thời $v_i$, tốc độ trung bình thời gian là trung bình cộng, còn tốc độ trung bình không gian (được tính bằng chiều dài đoạn đường chia cho thời gian hành trình trung bình) tương đương trung bình điều hòa khi dòng ổn định~\cite{vanhongtan2006, wardrop1952}:
+\begin{equation}
+\label{eq:tms_sms}
+    v_t = \frac{1}{N}\sum_{i=1}^{N} v_i, \qquad
+    v_s = \frac{L}{\frac{1}{N}\sum_{i=1}^{N} t_i} = \frac{N}{\sum_{i=1}^{N} \frac{1}{v_i}}
+\end{equation}
+Theo định lý Wardrop~\cite{wardrop1952}, ta luôn có bất đẳng thức:
+\begin{equation}
+\label{eq:wardrop}
+    v_t = v_s + \frac{\sigma_s^2}{v_s} \ge v_s
+\end{equation}
+trong đó $\sigma_s^2$ là phương sai phân bố tốc độ theo không gian; dấu bằng chỉ xảy ra khi mọi xe chạy cùng một tốc độ. Chính vì $v_t$ thiên lệch về phía các xe chạy nhanh đi qua mặt cắt nhiều hơn, \textbf{phương trình cơ bản của lý thuyết dòng giao thông} bắt buộc phải sử dụng tốc độ trung bình không gian $v_s$~\cite{vanhongtan2006, levanquocanh_lec02}:
+\begin{equation}
+\label{eq:fundamental}
+    q = k \cdot v_s
+\end{equation}
+
+\textbf{Cầu nối giữa dòng xe ITS và khoảng cách an toàn FCW:} Ở cấp độ vi mô giữa hai xe nối tiếp cùng làn chạy ở vận tốc $v$ (m/s), giãn cách không gian $s$ (m) và giãn cách thời gian $h$ (s) liên hệ với nhau qua $s = v \cdot h$. Khoảng trống thông thủy (\textit{gap}) giữa cản trước xe sau và cản sau xe trước chính là đại lượng khoảng cách $d$ mà cảm biến FCW đo đạc ($d = s - L_v$). Khi kết hợp với Bảng~\ref{tab:tt38_khoang_cach}, quy định $100\text{ m}$ ở $120\text{ km/h}$ tương đương $h = 3{,}0\text{ s}$, hàm ý năng lực thông hành lý thuyết an toàn của một làn cao tốc tuân thủ chặt khoảng cách tối thiểu là $q \approx 3600 / 3{,}0 = 1200\text{ xe/giờ/làn}$.
+
+Ngoài ra, cần phân biệt chặt chẽ giữa đại lượng \textit{mật độ không gian} $k$ (xe/km/làn) trong ITS với chức năng \textit{thống kê phân bố ba vùng Trái --- Giữa --- Phải} trong nguyên mẫu HighwayGuard AI: chức năng đếm ba vùng chỉ phản ánh \textbf{số lượng phương tiện tức thời quan sát thấy trong trường nhìn camera}, mang giá trị mô tả mật độ cục bộ quanh xe chứ không thay thế phép đo mật độ $k$ chuẩn hóa theo chiều dài $L$ trên toàn tuyến.
+
+\section{Nhận diện phương tiện và theo dõi đa mục tiêu (MOT)}
+\label{sec:detect_track}
+
+\subsection{Phát hiện phương tiện thời gian thực bằng YOLO11s}
+\label{subsec:yolo11}
+
+Trong các bài toán giám sát giao thông yêu cầu tốc độ khung hình cao ($\ge 20\text{ FPS}$), kiến trúc phát hiện đối tượng một giai đoạn (\textit{one-stage detector}) họ YOLO cho sự cân bằng vượt trội giữa độ chính xác và độ trễ suy luận so với các kiến trúc hai giai đoạn truyền thống~\cite{ultralytics_yolo11}. Nguyên mẫu sử dụng biến thể \textbf{YOLO11s} (\textit{small}) với trọng số huấn luyện sẵn trên tập dữ liệu Microsoft COCO~\cite{lin2014_coco}, lọc lấy bốn lớp phương tiện giao thông cốt lõi tương ứng các mã lớp COCO: \texttt{2} (\texttt{car}), \texttt{3} (\texttt{motorcycle}), \texttt{5} (\texttt{bus}) và \texttt{7} (\texttt{truck}). Việc giữ lại lớp \texttt{motorcycle} giúp hệ thống có khả năng phát hiện tình huống xe máy đi nhầm vào đường cao tốc --- một rủi ro đặc thù tại Việt Nam.
+
+\subsection{Theo dõi đa mục tiêu bằng BoT-SORT có bù chuyển động camera}
+\label{subsec:botsort}
+
+Bộ phát hiện đơn khung hình chỉ trả về tập hợp khung bao độc lập ở từng thời điểm $t$, không cung cấp lịch sử chuyển động để tính vận tốc tiếp cận $v_{\mathrm{rel}}$ hay khử nhiễu theo thời gian. Do đó, bài toán theo dõi đa đối tượng (MOT) cần liên kết các phát hiện qua các khung hình liên tiếp và duy trì mã định danh ổn định \texttt{track\_id} cho từng phương tiện.
+
+Khác với camera giám sát giao thông đặt cố định trên giá long môn, camera hành trình gắn trên phương tiện đang chạy tốc độ cao liên tục chịu rung lắc mặt đường, xoay góc khi chuyển làn và chuyển động tịnh tiến mạnh. Các bộ theo dõi chỉ dựa vào dự đoán Kalman tuyến tính trên tọa độ ảnh dễ bị nhảy mã định danh (IDSW). \textbf{BoT-SORT} khắc phục nhược điểm này nhờ tích hợp mô-đun \textbf{bù chuyển động camera (CMC)} ước lượng ma trận biến đổi nền giữa hai khung hình liên tiếp để bù trừ dịch chuyển toàn cục của camera trước khi liên kết khung bao theo độ trùng lắp IoU~\cite{aharon2022_botsort}.
+
+\section{Lọc làn mục tiêu, hình học Pinhole và khử nhiễu khoảng cách}
+\label{sec:pinhole_kalman}
+
+\subsection{Vùng quan tâm hình thang (Trapezoid ROI)}
+\label{subsec:roi_theory}
+
+Trong phối cảnh camera gắn trước kính lái, hai vạch kẻ làn đường song song hội tụ về điểm tụ ở chân trời, tạo thành hình thang phía trước mũi xe. Bằng cách xác định một đa giác hình thang chuẩn hóa trong tọa độ khung hình $[0, 1]^2$ và kiểm tra vị trí điểm đáy giữa khung bao (\textit{bottom-center}, biểu diễn điểm tiếp xúc bánh xe với mặt đường), hệ thống tách lọc các phương tiện đang lưu thông cùng làn hoặc tạt vào quỹ đạo của xe chủ, loại bỏ xe ở làn kế bên và làn ngược chiều để hạn chế báo động giả.
+
+\subsection{Mô hình camera lỗ kim (Pinhole) và độ nhạy sai số theo bình phương khoảng cách}
+\label{subsec:pinhole_theory}
+
+Theo nguyên lý đồng dạng tam giác trong mô hình camera lỗ kim (Hình~\ref{fig:pinhole_geometry}), một phương tiện có kích thước thực chuẩn $S_{\mathrm{real}}$ (chiều cao $H_{\mathrm{real}}$ hoặc chiều rộng $W_{\mathrm{real}}$, đơn vị mét) ở khoảng cách $d$ (m) trước quang tâm camera có tiêu cự quy đổi theo điểm ảnh $f$ (px) sẽ tạo ra ảnh có kích thước $s_{\mathrm{px}}$ (px) thỏa mãn:
+\begin{equation}
+\label{eq:pinhole_height}
+    d = \frac{f \cdot H_{\mathrm{real}}}{h_{\mathrm{px}}}
+    \qquad \text{(chế độ HEIGHT)}, \qquad
+    d = \frac{f \cdot W_{\mathrm{real}}}{w_{\mathrm{px}}}
+    \qquad \text{(chế độ WIDTH)}
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    >=Stealth,
+    line cap=round,
+    line join=round
+]
+    % --- BEN TRAI: HINH CHIEU CANH PINHOLE ---
+    \node[font=\small\bfseries] at (3.5, 4.15) {(a) Hình học camera lỗ kim (Pinhole)};
+    % Mat duong
+    \draw[line width=0.9pt] (0.2, 0.4) -- (7.0, 0.4);
+    % Quang tam O
+    \fill (1.0, 1.8) circle (2pt) node[left=3pt] {$O$};
+    % Mat phang anh truoc O (anh ao de minh hoa dong dang)
+    \draw[line width=1.1pt] (2.4, 0.85) -- (2.4, 2.75);
+    \node[above] at (2.4, 2.75) {\footnotesize Mặt phẳng ảnh};
+    % Xe phia truoc
+    \draw[line width=1.1pt, fill=gray!15] (5.5, 0.4) rectangle (6.5, 2.55);
+    \node[align=center, font=\footnotesize] at (6.0, 1.48) {Xe\\phía\\trước};
+    % Tia sang
+    \draw[dashed, line width=0.75pt] (1.0, 1.8) -- (5.5, 2.55);
+    \draw[dashed, line width=0.75pt] (1.0, 1.8) -- (5.5, 0.4);
+    % Doan h_px tren mat phang anh: giao diem x=2.4
+    % top: 1.8 + (2.55-1.8)*(1.4/4.5) = 2.033; bot: 1.8 + (0.4-1.8)*(1.4/4.5) = 1.364
+    \draw[line width=2.2pt, black] (2.4, 1.36) -- (2.4, 2.03);
+    \node[right=2pt, font=\footnotesize] at (2.42, 1.70) {$h_{\mathrm{px}}$};
+    % Kich thuoc H_real
+    \draw[<->, line width=0.75pt] (6.75, 0.4) -- (6.75, 2.55) node[midway, right=2pt] {$H_{\mathrm{real}}$};
+    % Tieu cu f (tach xa mui ten khoang cach d de khong cham nhan)
+    \draw[<->, line width=0.75pt] (1.0, -0.05) -- (2.4, -0.05) node[midway, below=1pt] {$f$};
+    % Khoang cach d
+    \draw[<->, line width=0.75pt] (1.0, -0.82) -- (5.5, -0.82) node[midway, below=1pt] {$d = f \cdot H_{\mathrm{real}} / h_{\mathrm{px}}$};
+
+    % Duong phan cach giua 2 hinh
+    \draw[dotted, line width=0.8pt, black!50] (7.6, -1.05) -- (7.6, 4.35);
+
+    % --- BEN PHAI: TRAPEZOID ROI & 3 VUNG ---
+    \node[font=\small\bfseries] at (11.6, 4.15) {(b) Vùng lọc ROI và 3 vùng (L/C/R)};
+    % Khung anh 1280x720 ty le thu gon: x in [8.2, 15.0] (rong 6.8), y in [0.0, 3.8]
+    \draw[line width=1.0pt] (8.2, 0.0) rectangle (15.0, 3.8);
+    % 2 duong chia 3 vung (0.33 va 0.67)
+    \draw[dashed, line width=0.75pt, black!70] (10.44, 0.0) -- (10.44, 3.8);
+    \draw[dashed, line width=0.75pt, black!70] (12.76, 0.0) -- (12.76, 3.8);
+    \node[font=\footnotesize] at (9.32, 3.55) {Trái (L)};
+    \node[font=\footnotesize] at (11.60, 3.55) {Giữa (C)};
+    \node[font=\footnotesize] at (13.88, 3.55) {Phải (R)};
+    % Da giac hinh thang ROI: (0.15,0.95), (0.42,0.58), (0.58,0.58), (0.85,0.95)
+    \fill[gray!18] (9.22, 0.19) -- (11.06, 1.60) -- (12.14, 1.60) -- (13.98, 0.19) -- cycle;
+    \draw[line width=1.2pt, black] (9.22, 0.19) -- (11.06, 1.60) -- (12.14, 1.60) -- (13.98, 0.19) -- cycle;
+    \node[font=\footnotesize\bfseries] at (11.60, 0.45) {Trapezoid ROI};
+    % Xe muc tieu (Lead) trong ROI
+    \draw[line width=1.1pt, fill=white] (10.95, 1.42) rectangle (12.25, 2.55);
+    \node[font=\scriptsize\bfseries] at (11.60, 2.74) {[LEAD]};
+    \fill[black] (11.60, 1.42) circle (2.2pt);
+    \node[font=\scriptsize, fill=white, inner sep=1pt] (bc) at (11.60, 0.96) {\textit{bottom-center}};
+    \draw[->, line width=0.65pt] (bc.north) -- (11.60, 1.38);
+    % Xe ngoai ROI (rong 1.76 cm, du cho 2 dong chu khong tran)
+    \draw[line width=0.8pt, dashed, fill=white] (8.42, 1.55) rectangle (10.18, 2.55);
+    \node[font=\scriptsize, align=center] at (9.30, 2.05) {Ngoài\\ROI};
+\end{tikzpicture}%
+}
+\caption{Nguyên lý ước lượng khoảng cách Pinhole và lọc phương tiện dẫn đầu bằng Trapezoid ROI}
+\label{fig:pinhole_geometry}
+\figuresource{Nhóm thực hiện xây dựng theo thiết kế mô-đun \texttt{src/core/distance.py} và \texttt{src/core/roi.py}.}
+\end{figure}
+
+Trong thực nghiệm triển khai nguyên mẫu, nguồn gốc của tiêu cự $f$ được xử lý theo hai trường hợp rõ ràng để bảo đảm tính minh bạch giữa đánh giá chuẩn và vận hành thực tế:
+\begin{itemize}
+    \item \textbf{Khi có tham số hiệu chuẩn nội tại (\texttt{focal\_length\_px}):} Ví dụ trên tập dữ liệu KITTI 3D, hệ thống đọc trực tiếp tiêu cự dọc $f_y$ (cho chế độ \texttt{HEIGHT}) hoặc tiêu cự ngang $f_x$ (cho chế độ \texttt{WIDTH}) từ ma trận chiếu camera $P_2$ của từng ảnh~\cite{geiger2012_kitti}.
+    \item \textbf{Khi chạy trên video camera hành trình chưa hiệu chuẩn:} Hệ thống tự suy diễn tiêu cự xấp xỉ từ góc nhìn cấu hình ($\text{FOV}$, mặc định $70^\circ$) và kích thước khung hình chuẩn hóa ($W \times H = 1280 \times 720\text{ px}$) theo đúng trục đo của chế độ Pinhole đang chọn:
+\end{itemize}
+\begin{equation}
+\label{eq:focal_fov}
+    f_{\text{HEIGHT}} = \frac{H / 2}{\tan(\text{FOV} / 2)}, \qquad
+    f_{\text{WIDTH}} = \frac{W / 2}{\tan(\text{FOV} / 2)}
+\end{equation}
+Cần lưu ý trung thực rằng việc dùng chung tham số cấu hình $\text{FOV} = 70^\circ$ với chiều cao ảnh $H$ ở chế độ mặc định \texttt{HEIGHT} tương đương giả định góc nhìn dọc $70^\circ$ (nhỏ hơn tiêu cự tính theo chiều rộng $W$ theo tỷ lệ khung hình $16/9$), do đó trên dashcam chưa hiệu chuẩn, khoảng cách ước lượng có xu hướng thiên về ngắn hơn thực tế khi góc nhìn dọc thật của camera hẹp hơn $70^\circ$. Đây là điểm cần được hiệu chuẩn tường minh bằng \texttt{focal\_length\_px} khi triển khai trên từng mẫu dashcam cụ thể.
+
+Lấy vi phân bậc nhất của Công thức~\eqref{eq:pinhole_height} theo sai số kích thước khung bao $\Delta h_{\mathrm{px}}$ cho thấy độ nhạy sai số khoảng cách tăng theo \textbf{bình phương khoảng cách $d^2$}:
+\begin{equation}
+\label{eq:pinhole_sensitivity}
+    \Delta d \approx \left|\frac{\partial d}{\partial h_{\mathrm{px}}}\right| \Delta h_{\mathrm{px}}
+    = \frac{f \cdot H_{\mathrm{real}}}{h_{\mathrm{px}}^2} \Delta h_{\mathrm{px}}
+    = \frac{d^2 \cdot \Delta h_{\mathrm{px}}}{f \cdot H_{\mathrm{real}}}
+\end{equation}
+
+Hình~\ref{fig:pinhole_error_curve} minh họa trực quan Công thức~\eqref{eq:pinhole_sensitivity} với xe con chuẩn $H_{\mathrm{real}} = 1{,}50\text{ m}$ và tiêu cự KITTI $f_y \approx 721{,}5\text{ px}$. Tại $d = 20\text{ m}$, sai lệch chỉ $2\text{ px}$ gây sai số khoảng $0{,}74\text{ m}$; nhưng tại $d = 100\text{ m}$, cùng sai lệch $2\text{ px}$ đã gây sai số tới $18{,}5\text{ m}$ (và tới $46\text{ m}$ nếu lệch $5\text{ px}$). Đường cong này chứng minh về mặt toán học lý do đề tài giới hạn phạm vi kiểm chứng camera đơn mắt trong tầng $5\text{--}40\text{ m}$ và kiến nghị sử dụng radar cho bài toán tầm xa $55\text{--}100\text{ m}$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth, keepaspectratio]{figures/fig_pinhole_error_curve_print.png}
+\caption{Độ nhạy sai số khoảng cách Pinhole tăng theo bình phương khoảng cách \texorpdfstring{$d^2$}{d^2}}
+\label{fig:pinhole_error_curve}
+\figuresource{Nhóm thực hiện tính toán và vẽ biểu đồ từ Công thức~\eqref{eq:pinhole_sensitivity} với $H_{\mathrm{real}} = 1{,}50\text{ m}, f_y \approx 721{,}5\text{ px}$.}
+\end{figure}
+
+Bên cạnh phương pháp hình học Pinhole làm lõi chính, kiến trúc nguyên mẫu còn mở rộng tùy chọn ước lượng độ sâu đơn mắt bằng học sâu \textbf{Depth Anything V2 Small}~\cite{yang2024_depthanythingv2} (sử dụng nhóm mô hình \textit{Metric Outdoor} đã hiệu chuẩn sang đơn vị mét và lấy trung vị vùng lõi trung tâm khung bao để giảm nhiễu nền).
+
+\subsection{Khử nhiễu chuỗi khoảng cách bằng bộ lọc Kalman 1 chiều và EMA}
+\label{subsec:kalman_ema}
+
+Vì khung bao từ YOLO dao động nhẹ vài điểm ảnh qua từng khung hình, chuỗi khoảng cách thô $d_{\mathrm{raw}}(t)$ chứa nhiễu cao tần dễ gây dao động mạnh khi lấy vi phân tính vận tốc. Nguyên mẫu sử dụng \textbf{bộ lọc Kalman 1 chiều} mô hình vận tốc không đổi (\textit{Constant-Velocity 1D Kalman Filter})~\cite{kalman1960} duy trì độc lập cho từng \texttt{track\_id} với vector trạng thái hai thành phần $\mathbf{x}_k = [d_k,\; v_k]^T$, ma trận chuyển trạng thái $\mathbf{F}_k$ và ma trận quan sát $\mathbf{H}$:
+\begin{equation}
+\label{eq:kalman_model}
+    \mathbf{F}_k = \begin{bmatrix} 1 & -\Delta t_k \\ 0 & 1 \end{bmatrix}, \qquad
+    \mathbf{H} = \begin{bmatrix} 1 & 0 \end{bmatrix}
+\end{equation}
+Trong bước cập nhật phép đo $z_k = d_{\mathrm{raw}}(t_k)$, ma trận hiệp phương sai sai số $\mathbf{P}_k$ được cập nhật theo dạng ổn định Joseph nhằm bảo đảm tính đối xứng và xác định dương về mặt số học:
+\begin{equation}
+\label{eq:kalman_joseph}
+    \mathbf{P}_k = (\mathbf{I} - \mathbf{K}_k \mathbf{H})\mathbf{P}_{k|k-1}(\mathbf{I} - \mathbf{K}_k \mathbf{H})^T + \mathbf{K}_k R \mathbf{K}_k^T
+\end{equation}
+Ngoài Kalman làm phương pháp mặc định, hệ thống hỗ trợ tùy chọn bộ lọc trung bình trượt hàm mũ (EMA) $d_{\mathrm{smooth},k} = \alpha z_k + (1 - \alpha) d_{\mathrm{smooth},k-1}$ với hệ số $\alpha \in (0, 1]$ (mặc định $\alpha = 0{,}35$).
+
+\section{Động học va chạm (\texorpdfstring{$v_{\mathrm{rel}}$}{v_rel}, TTC) và cơ chế cảnh báo FCW}
+\label{sec:dong_hoc_fcw}
+
+Tham khảo khái niệm hệ thống cảnh báo va chạm phía trước (FCW) trong tiêu chuẩn quốc tế ISO 15623:2013~\cite{iso15623}, hệ thống cần phát cảnh báo đủ sớm trước thời điểm va chạm tiềm tàng để bù trừ thời gian nhận thức --- phản ứng (PRT) của người lái. Từ chuỗi khoảng cách đã làm mượt trên cửa sổ trượt gồm $N$ mẫu ($N = 5$), vận tốc tiếp cận tương đối $v_{\mathrm{rel}}$ (m/s) và thời gian dự kiến xảy ra va chạm (TTC, giây) được xác định như sau:
+\begin{equation}
+\label{eq:vrel_ttc}
+    v_{\mathrm{rel}} = -\frac{d(t_N) - d(t_1)}{t_N - t_1}, \qquad
+    \text{TTC} =
+    \begin{cases}
+        \dfrac{d(t_N)}{v_{\mathrm{rel}}}, & \text{nếu } v_{\mathrm{rel}} > v_{\min} = 0{,}5\text{ m/s} \\[8pt]
+        \infty \text{ (không xác định)}, & \text{nếu } v_{\mathrm{rel}} \le 0{,}5\text{ m/s}
+    \end{cases}
+\end{equation}
+Giá trị $v_{\mathrm{rel}} > 0$ biểu thị khoảng cách đang thu hẹp. Ngưỡng $v_{\min} = 0{,}5\text{ m/s}$ ngăn hiện tượng chia cho số gần $0$ gây bùng nổ giá trị TTC khi hai xe chạy gần cùng tốc độ. Luôn tồn tại sự đánh đổi cố hữu giữa độ mượt và độ trễ pha: làm mượt quá mạnh giúp ổn định $v_{\mathrm{rel}}$ nhưng làm chậm thời điểm phát hiện xe trước phanh gấp.
+
+Hệ thống phân loại rủi ro theo ba mức \texttt{SAFE}, \texttt{WARNING} và \texttt{DANGER} dựa trên \textbf{điều kiện kết hợp HOẶC (\texttt{OR})} giữa khoảng cách $d$ và $\text{TTC}$: điều kiện theo $\text{TTC}$ bắt kịp tình huống xe phía trước giảm tốc đột ngột ở cự ly trung bình, trong khi điều kiện theo khoảng cách $d$ bảo đảm vẫn cảnh báo tình huống bám đuôi cực sát ngay cả khi $v_{\mathrm{rel}} \approx 0$ ($\text{TTC} = \infty$). Để loại bỏ cảnh báo giả do nhiễu thoáng qua một hai khung hình, hệ thống áp dụng máy trạng thái hữu hạn (FSM) kết hợp \textbf{Debounce} bất đối xứng (Hình~\ref{fig:fcw_fsm}):
+\begin{itemize}
+    \item \textbf{Leo thang từng bậc:} Chỉ chuyển \texttt{SAFE} $\to$ \texttt{WARNING} hoặc \texttt{WARNING} $\to$ \texttt{DANGER} khi mức rủi ro thô cao hơn duy trì liên tiếp đủ $K = 3$ khung hình.
+    \item \textbf{Hạ mức tức thời:} Khi khoảng cách tăng trở lại hoặc không còn xe dẫn đầu trong ROI, trạng thái hạ xuống mức an toàn hơn ngay lập tức và đặt lại bộ đếm leo thang.
+    \item \textbf{Chống rò rỉ liên track:} Khi xe dẫn đầu đổi \texttt{track\_id}, máy trạng thái đặt lại về \texttt{SAFE} và xóa bộ đếm Debounce để tránh nhiễu của xe cũ kích hoạt sai cho xe mới.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    node distance=3.5cm,
+    state/.style={rectangle, rounded corners=6pt, draw=black, line width=1.0pt, minimum width=2.8cm, minimum height=1.25cm, align=center, font=\small\bfseries},
+    arr/.style={-{Stealth[length=2.5mm]}, line width=0.9pt, draw=black},
+    lbl/.style={font=\scriptsize, align=center}
+]
+    \node[state, fill=white] (safe) {SAFE\\{\normalfont\scriptsize An toàn}};
+    \node[state, fill=gray!12, right=of safe] (warn) {WARNING\\{\normalfont\scriptsize $d < 25\text{ m}$ hoặc}\\{\normalfont\scriptsize $\text{TTC} < 4{,}0\text{ s}$}};
+    \node[state, fill=gray!28, right=of warn] (dang) {DANGER\\{\normalfont\scriptsize $d < 12\text{ m}$ hoặc}\\{\normalfont\scriptsize $\text{TTC} < 2{,}2\text{ s}$}};
+
+    \draw[arr] ([yshift=6pt]safe.east) -- node[above=2pt, lbl] {Rủi ro $\ge$ WARNING\\3 khung liên tiếp} ([yshift=6pt]warn.west);
+    \draw[arr] ([yshift=6pt]warn.east) -- node[above=2pt, lbl] {Rủi ro $=$ DANGER\\3 khung liên tiếp} ([yshift=6pt]dang.west);
+
+    \draw[arr, dashed] ([yshift=-6pt]warn.west) -- node[below=2pt, lbl] {Hạ mức ngay / mất xe\\hoặc đổi \texttt{track\_id}} ([yshift=-6pt]safe.east);
+    \draw[arr, dashed] ([yshift=-6pt]dang.west) -- node[below=2pt, lbl] {Rủi ro $=$ WARNING\\(hạ mức ngay)} ([yshift=-6pt]warn.east);
+
+    \draw[arr, dashed] (dang.south) to[out=-145, in=-35] node[below=2pt, lbl] {An toàn, mất xe dẫn đầu hoặc đổi \texttt{track\_id} (đặt lại ngay về SAFE)} (safe.south);
+\end{tikzpicture}%
+}
+\caption{Máy trạng thái cảnh báo ba mức kết hợp cơ chế chống nhiễu Debounce bất đối xứng}
+\label{fig:fcw_fsm}
+\figuresource{Nhóm thực hiện tổng hợp từ cài đặt lớp \texttt{CollisionAlertEngine} trong \texttt{src/core/alerts.py}.}
+\end{figure}

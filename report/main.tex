@@ -1,0 +1,464 @@
+\documentclass[12pt,a4paper]{report}
+
+% ==============================================================================
+% 1. BANG MA, FONT TIENG VIET (TU DONG TUONG THICH CA PDFLATEX & XELATEX/LUALATEX)
+% ==============================================================================
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage{fix-cm}
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+  \usepackage{tgtermes}   % Font serif phong cach Times New Roman, ho tro du dau T5
+  \usepackage{tgcursor}   % Font monospace ho tro T5
+\else
+  % XeLaTeX / LuaLaTeX (VD: TeXPage.com): KHONG nap [vietnamese]{babel}
+  % vi vietnamese.ldf ep nguoc ve ma hoa T5 gay vo dau tieng Viet toan bo trang
+  \usepackage{fontspec}
+  \setmainfont{TeX Gyre Termes}
+  \setmonofont{TeX Gyre Cursor}
+\fi
+\usepackage[fontsize=13pt]{scrextend}
+
+\usepackage[a4paper, left=3.0cm, right=2.5cm, top=2.5cm, bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parskip}{4pt}
+
+% ==============================================================================
+% 2. CAC GOI TOAN HOC, HINH ANH, BANG BIEU, SO DO VA MA NGUON
+% ==============================================================================
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage[labelfont=bf, textfont=bf, labelsep=colon]{caption}
+\usepackage{titlesec}
+\usepackage[protrusion=false, expansion=false]{microtype}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{tikz}
+\usetikzlibrary{calc, positioning, arrows.meta, shapes.geometric}
+\ifPDFTeX
+  \usetikzlibrary{babel}
+\fi
+\usepackage{xurl}
+
+% Dat hyperref o cuoi cung cua preamble
+\usepackage[unicode]{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=blue!35!black,
+    urlcolor=blue!35!black,
+    pdftitle={Ung dung Thi giac May tinh va Hoc sau xay dung He thong Giam sat Giao thong va Canh bao Va cham Som (FCW) tren Cao toc tu Camera Hanh trinh},
+    pdfauthor={Nhom Huu Quyet - UTH}
+}
+
+% ==============================================================================
+% 3. CHUAN HOA NHAN TIENG VIET (HO TRO CA PDFLATEX BABEL VA XELATEX/LUALATEX)
+% ==============================================================================
+\ifPDFTeX
+  \addto\captionsvietnamese{%
+    \renewcommand{\contentsname}{Mục lục}%
+    \renewcommand{\listfigurename}{Danh mục hình ảnh}%
+    \renewcommand{\listtablename}{Danh mục bảng biểu}%
+    \renewcommand{\bibname}{Tài liệu tham khảo}%
+    \renewcommand{\chaptername}{Chương}%
+    \renewcommand{\appendixname}{Phụ lục}%
+    \renewcommand{\figurename}{Hình}%
+    \renewcommand{\tablename}{Bảng}%
+    \renewcommand{\lstlistingname}{Đoạn mã}%
+  }
+\else
+  \renewcommand{\contentsname}{Mục lục}
+  \renewcommand{\listfigurename}{Danh mục hình ảnh}
+  \renewcommand{\listtablename}{Danh mục bảng biểu}
+  \renewcommand{\bibname}{Tài liệu tham khảo}
+  \renewcommand{\chaptername}{Chương}
+  \renewcommand{\appendixname}{Phụ lục}
+  \renewcommand{\figurename}{Hình}
+  \renewcommand{\tablename}{Bảng}
+  \renewcommand{\lstlistingname}{Đoạn mã}
+\fi
+
+% ==============================================================================
+% 4. QUY CHUAN TIEU DE (TITLESEC) VA DANH SO TRANG
+% ==============================================================================
+\makeatletter
+\titleformat{\chapter}[block]
+  {\normalfont\Large\bfseries\centering}
+  {\MakeUppercase{\@chapapp}\ \thechapter.\ }
+  {0pt}
+  {\MakeUppercase}
+\makeatother
+
+\titleformat{name=\chapter,numberless}[block]
+  {\normalfont\Large\bfseries\centering}
+  {}
+  {0pt}
+  {\MakeUppercase}
+
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries\raggedright}
+  {\thesection}
+  {0.6em}
+  {}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\itshape\raggedright}
+  {\thesubsection}
+  {0.6em}
+  {}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\itshape\raggedright}
+  {\thesubsubsection}
+  {0.6em}
+  {}
+
+\pagestyle{plain}
+
+% ==============================================================================
+% 5. COT BANG CHONG GIAN CHU VA PHONG CACH MA NGUON IN DEN TRANG
+% ==============================================================================
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+\lstdefinestyle{bwcode}{
+    backgroundcolor=\color{gray!6},
+    frame=single,
+    rulecolor=\color{black!35},
+    numbers=left,
+    numberstyle=\tiny\color{black!55},
+    numbersep=8pt,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{black},
+    stringstyle=\color{blue!45!black},
+    commentstyle=\itshape\color{black!65},
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b,
+    columns=flexible,
+    keepspaces=true,
+    xleftmargin=1.5em,
+    framexleftmargin=1.1em,
+    aboveskip=8pt,
+    belowskip=6pt
+}
+\lstset{style=bwcode}
+
+% Lenh tro giup ghi nguon nhat quan duoi bang va hinh (dat \par ben trong nhom co chu)
+\newcommand{\tablesource}[1]{\par\vspace{4pt}{\footnotesize\singlespacing\textit{Nguồn: #1}\par}}
+\newcommand{\figuresource}[1]{\par\vspace{4pt}{\footnotesize\singlespacing\textit{Nguồn: #1}\par}}
+\setlength{\LTcapwidth}{\linewidth}
+
+% ==============================================================================
+% NOI DUNG BAO CAO
+% ==============================================================================
+\begin{document}
+
+% ------------------------------------------------------------------------------
+% TRANG BIA (TITLEPAGE — THEO DUNG LE DONG GAY 3.0cm/2.5cm & KHUNG VIEN THU GON)
+% ------------------------------------------------------------------------------
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\singlespacing
+\begin{center}
+\begin{tikzpicture}[remember picture, overlay]
+    % Khung ngoai 1.5pt: trai 2.2cm, phai/tren/duoi 1.7cm (dong tam chinh xac voi le 3.0/2.5cm)
+    \draw[line width=1.5pt, color=blue!60!black]
+        ($(current page.north west) + (2.2cm, -1.7cm)$)
+        rectangle
+        ($(current page.south east) + (-1.7cm, 1.7cm)$);
+    % Khung trong 0.6pt cach khung ngoai 0.15cm
+    \draw[line width=0.6pt, color=blue!60!black]
+        ($(current page.north west) + (2.35cm, -1.85cm)$)
+        rectangle
+        ($(current page.south east) + (-1.85cm, 1.85cm)$);
+\end{tikzpicture}%
+    {\normalsize\bfseries TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP. HỒ CHÍ MINH\par}
+    \vspace{4pt}
+    {\normalsize\bfseries VIỆN CÔNG NGHỆ THÔNG TIN VÀ ĐIỆN, ĐIỆN TỬ\par}
+    \vspace{12pt}
+
+    \includegraphics[width=0.48\linewidth, keepaspectratio]{figures/logo_uth.png}\par
+    \vspace{8pt}
+    \rule{0.72\linewidth}{0.6pt}\par
+    \vspace{12pt}
+
+    {\Large\bfseries BÀI TIỂU LUẬN\par}
+    \vspace{5pt}
+    {\normalsize\bfseries Môn học: Chuyên đề Hệ thống giao thông thông minh\par}
+    \vspace{3pt}
+    {\normalsize Mã lớp học phần: \textbf{012012203808}\par}
+    \vspace{12pt}
+
+    {\normalsize\bfseries ĐỀ TÀI:\par}
+    \vspace{6pt}
+    {\LARGE\bfseries\setstretch{1.16} Ứng dụng Thị giác Máy tính và Học sâu xây dựng Hệ thống Giám sát Giao thông và Cảnh báo Va chạm Sớm (FCW) trên Cao tốc từ Camera Hành trình\par}
+    \vspace{6pt}
+    {\normalsize\itshape (Mô hình thử nghiệm HighwayGuard AI --- Chủ đề Traffic Surveillance)\par}
+    \vspace{14pt}
+
+    {\small
+    \begin{tabular}{rl}
+        \textbf{Giảng viên hướng dẫn:} & Vũ Đình Long \\[3pt]
+        \textbf{Nhóm thực hiện:} & Hữu Quyết \\
+    \end{tabular}\par
+    \vspace{10pt}
+
+    \begin{tabular}{@{}C{0.9cm}lC{3.2cm}C{2.6cm}@{}}
+        \toprule
+        \textbf{STT} & \textbf{Họ và tên sinh viên} & \textbf{MSSV} & \textbf{Vai trò} \\
+        \midrule
+        1 & Trần Hữu Quyết & 066206014296 & Nhóm trưởng \\
+        2 & Trần Minh Cường & 079206032259 & Thành viên \\
+        3 & Lê Trần Đăng Khôi & 080206016469 & Thành viên \\
+        4 & Nguyễn Lê Bảo Vy & 083306005540 & Thành viên \\
+        5 & Nguyễn Huy Đức & 074206005025 & Thành viên \\
+        \bottomrule
+    \end{tabular}\par
+    }
+
+    \vfill
+    {\normalsize\bfseries TP. Hồ Chí Minh, tháng 1 năm 2027\par}
+\end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% ------------------------------------------------------------------------------
+% PHAN TIEN NOI DUNG (DANH SO LA MA)
+% ------------------------------------------------------------------------------
+\pagenumbering{roman}
+\pagestyle{plain}
+\renewcommand{\thetable}{\arabic{table}}
+
+% 1. LOI CAM ON & CAM DOAN TRUNG THUC HOC THUAT
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Lời cảm ơn}
+\chapter*{Lời cảm ơn}
+
+Nhóm Hữu Quyết xin trân trọng cảm ơn thầy \textbf{Vũ Đình Long}, giảng viên hướng dẫn học phần \textit{Chuyên đề Hệ thống giao thông thông minh} tại Viện Công nghệ Thông tin và Điện, Điện tử --- Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh. Trong suốt quá trình thực hiện đề tài, thầy đã định hướng phương pháp tiếp cận bài toán, góp ý chặt chẽ về hệ thống hóa lý thuyết quan trắc giao thông cũng như yêu cầu cao về tính trung thực và khả năng tái lập trong đánh giá thực nghiệm.
+
+Nhóm cũng xin gửi lời cảm ơn đến các tác giả của những bộ tài liệu chuẩn hóa, bộ dữ liệu công khai và các công trình mã nguồn mở trong lĩnh vực Hệ thống Giao thông Thông minh (ITS) và Thị giác Máy tính đã tạo nền tảng cho việc xây dựng và kiểm chứng nguyên mẫu \textbf{HighwayGuard AI}.
+
+\vspace{10pt}
+\noindent\textbf{Cam đoan trung thực học thuật:} Nhóm thực hiện cam đoan toàn bộ mã nguồn, kết quả đo đạc định lượng trên bộ dữ liệu KITTI 3D, kết quả chạy thực nghiệm trên video camera hành trình và bộ 106 kiểm thử tự động được trình bày trong tiểu luận này là kết quả thực hiện trung thực của nhóm. Mọi giới hạn kỹ thuật, chế độ đánh giá (\textit{oracle}), quy mô mẫu dữ liệu và các hạng mục chưa đo đạc định lượng đều được công bố minh bạch; các công trình, giáo trình và văn bản pháp quy tham khảo đều được trích dẫn đầy đủ.
+
+\vspace{8pt}
+\begin{flushright}
+    \textit{TP. Hồ Chí Minh, tháng 1 năm 2027}\\
+    \textbf{Đại diện nhóm thực hiện: Nhóm Hữu Quyết}
+\end{flushright}
+
+% 2. LOI MO DAU
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Lời mở đầu}
+\chapter*{Lời mở đầu}
+
+Trên các tuyến đường bộ cao tốc khai thác ở vận tốc từ $60$ đến $120\text{ km/h}$, quãng đường phương tiện di chuyển trong thời gian nhận thức và phản ứng của người lái là rất lớn. Khi phương tiện phía trước phanh gấp hoặc có xe chuyển làn tạt đầu đột ngột, việc không duy trì khoảng cách an toàn tối thiểu là một trong những nguyên nhân hàng đầu dẫn đến tai nạn va chạm liên hoàn. Tại Việt Nam, khung pháp lý mới theo Thông tư 38/2024/TT-BGTVT và Nghị định 168/2024/NĐ-CP đã siết chặt quy định khoảng cách an toàn tối thiểu trên cao tốc ($35\text{--}100\text{ m}$) đi kèm mức xử phạt nghiêm khắc qua hệ thống camera trí tuệ nhân tạo (AI) phạt nguội. Tuy nhiên, hệ thống camera cố định bên đường chủ yếu phục vụ quản lý tại trung tâm điều hành giao thông (TMC) và cưỡng chế hậu kiểm, chưa cung cấp cảnh báo tức thời trong cabin hỗ trợ tài xế điều chỉnh hành vi trước khi rủi ro xảy ra.
+
+Xuất phát từ khoảng trống thực tiễn đó, trong khuôn khổ chủ đề \textit{Traffic Surveillance (Giám sát giao thông)} của học phần \textit{Chuyên đề Hệ thống giao thông thông minh}, nhóm thực hiện đề tài \textit{``Ứng dụng Thị giác Máy tính và Học sâu xây dựng Hệ thống Giám sát Giao thông và Cảnh báo Va chạm Sớm (FCW) trên Cao tốc từ Camera Hành trình''} với nguyên mẫu mã nguồn mở \textbf{HighwayGuard AI}. Đề tài hệ thống hóa cơ sở lý thuyết quan trắc giao thông của ITS, thiết kế mô hình thị giác đơn mắt kết hợp YOLO11s, BoT-SORT, hình học lỗ kim (Pinhole), bộ lọc Kalman 1 chiều, chỉ số thời gian đến va chạm (TTC), cơ chế chống báo động giả (Debounce), cảnh báo thị giác --- âm thanh tích hợp và lưu trữ sự kiện cục bộ (SQLite/CSV). Toàn bộ nguyên mẫu được kiểm chứng định lượng minh bạch trên tập con dữ liệu KITTI 3D (chế độ \textit{oracle}, 200 mẫu / 527 phương tiện), 3 đoạn video cao tốc thực tế (3.012 khung hình trên GPU CUDA) và bộ 106 kiểm thử đơn vị tự động ngoại tuyến trên CPU.
+
+Phạm vi nguyên mẫu tập trung vào bài toán cảnh báo va chạm khẩn cấp tầm gần ($5\text{--}40\text{ m}$) trên đường cao tốc ban ngày ở mức hỗ trợ cảnh báo nhận thức (tương ứng SAE Level 0, không can thiệp phanh hay lái), đồng thời thống kê tức thời số phương tiện theo ba vùng Trái --- Giữa --- Phải. Bố cục báo cáo gồm năm chương chính và phần phụ lục:
+\begin{itemize}
+    \item \textbf{Chương 1. Tổng quan bài toán:} Trình bày bối cảnh cao tốc Việt Nam, khung pháp lý, tổng quan công nghệ quan trắc giao thông trong ITS, khoảng trống nghiên cứu và mục tiêu, phạm vi của đề tài.
+    \item \textbf{Chương 2. Cơ sở lý thuyết và công nghệ:} Hệ thống hóa lý thuyết dòng giao thông, các phương pháp quan trắc, kiến trúc nhận diện --- theo dõi đa mục tiêu, hình học camera Pinhole, bộ lọc làm mượt và động học cảnh báo FCW.
+    \item \textbf{Chương 3. Phân tích và thiết kế hệ thống:} Trình bày đặc tả yêu cầu chức năng --- phi chức năng, ánh xạ bốn thành phần ITS, thiết kế luồng xử lý, thuật toán cốt lõi, cơ chế cảnh báo thị giác --- âm thanh và lược đồ lưu trữ.
+    \item \textbf{Chương 4. Thực nghiệm và đánh giá:} Báo cáo môi trường kiểm thử, kết quả kiểm thử tự động, sai số khoảng cách trên KITTI 3D, hiệu năng và tỷ lệ báo động giả trên video cao tốc thực tế cùng phân tích định tính và giới hạn đo.
+    \item \textbf{Chương 5. Kết luận và hướng phát triển:} Tổng kết kết quả đạt được so với mục tiêu, đánh giá khách quan các hạn chế kỹ thuật --- vận hành và đề xuất lộ trình phát triển tiếp theo.
+\end{itemize}
+
+% 3. BANG PHAN CONG CONG VIEC CUA NHOM
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Bảng phân công công việc}
+\chapter*{Bảng phân công công việc}
+
+Để bảo đảm tiến độ và chất lượng cho cả sản phẩm kỹ thuật lẫn báo cáo tiểu luận, các công việc chung (họp xác định phạm vi, xây dựng sơ đồ tư duy dàn ý, rà soát chéo nội dung và kiểm tra trích dẫn) được cả năm thành viên cùng tham gia; nhiệm vụ chuyên trách của từng thành viên được phân công như trình bày tại Bảng~\ref{tab:phan_cong}.
+
+\begin{table}[H]
+\centering
+\caption{Phân công nhiệm vụ và mức độ hoàn thành của các thành viên Nhóm Hữu Quyết}
+\label{tab:phan_cong}
+{\footnotesize\singlespacing
+\begin{tabularx}{\linewidth}{@{}C{0.85cm}P{2.55cm}C{2.5cm}LC{1.55cm}@{}}
+\toprule
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Nội dung thực hiện} & \textbf{Mức độ hoàn thành*} \\
+\midrule
+1 & Trần Hữu Quyết \textit{(Nhóm trưởng)} & 066206014296 & Định hướng giải pháp, thiết kế kiến trúc hệ thống, đặc tả SRS, triển khai mã nguồn nguyên mẫu HighwayGuard AI, xây dựng kiểm thử tự động, biên soạn và rà soát phần kỹ thuật tiểu luận. & 100\% \\
+\addlinespace[2pt]
+2 & Trần Minh Cường & 079206032259 & Chuẩn bị tập dữ liệu KITTI 3D (200 mẫu) và 3 clip video cao tốc thực tế, thực thi benchmark trên GPU CUDA và CPU (MAE, FPS, Stability, FPR), ghi nhận dữ liệu và ảnh minh chứng Chương 4. & 100\% \\
+\addlinespace[2pt]
+3 & Lê Trần Đăng Khôi & 080206016469 & Tổng hợp cơ sở lý thuyết ITS và tài liệu tham khảo, xây dựng bộ câu hỏi thảo luận --- kiểm tra kiến thức và tham gia rà soát nội dung Chương 1, Chương 2 của tiểu luận. & 90\% \\
+\addlinespace[2pt]
+4 & Nguyễn Lê Bảo Vy & 083306005540 & Thiết kế bài trình bày, chuẩn hóa sơ đồ minh họa kiến trúc và bố cục trình bày trực quan phục vụ báo cáo và thuyết trình, tham gia rà soát hình thức tiểu luận. & 80\% \\
+\addlinespace[2pt]
+5 & Nguyễn Huy Đức & 074206005025 & Tổng hợp nội dung từ các thành viên, biên soạn bản thảo 5 chương tiểu luận, chuẩn hóa bảng biểu --- trích dẫn và phối hợp phát triển bài toán quan trắc dòng giao thông. & 90\% \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Nhóm Hữu Quyết tự tổng hợp và đánh giá nội bộ. \textup{(*)} Thang đo 0--100\% phản ánh mức độ hoàn thành khối lượng công việc được phân công riêng của từng thành viên.}
+\end{table}
+
+% 4. MUC LUC
+\clearpage
+\tableofcontents
+
+% 5. DANH MUC HINH ANH
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh mục hình ảnh}
+\listoffigures
+
+% 6. DANH MUC BANG BIEU
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh mục bảng biểu}
+\listoftables
+
+% 7. DANH MUC TU VIET TAT (XEP THEO THU TU A-Z, DUNG LONGTABLE CHONG TRAN TRANG)
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
+\chapter*{Danh mục từ viết tắt}
+
+Các thuật ngữ và ký hiệu viết tắt chuyên ngành xuất hiện trong báo cáo được tổng hợp theo thứ tự bảng chữ cái tại Bảng~\ref{tab:tu_viet_tat}.
+
+{\small\singlespacing
+\begin{longtable}{@{}P{2.6cm}P{12.2cm}@{}}
+\caption{Danh mục các từ viết tắt sử dụng trong báo cáo}
+\label{tab:tu_viet_tat} \\
+\toprule
+\textbf{Từ viết tắt} & \textbf{Diễn giải đầy đủ} \\
+\midrule
+\endfirsthead
+\multicolumn{2}{c}{\textit{(Tiếp theo Bảng~\ref{tab:tu_viet_tat})}} \\
+\toprule
+\textbf{Từ viết tắt} & \textbf{Diễn giải đầy đủ} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{2}{r}{\textit{(Xem tiếp trang sau)}} \\
+\endfoot
+\bottomrule
+\addlinespace[3pt]
+\multicolumn{2}{@{}p{15.2cm}@{}}{\footnotesize\textit{Nguồn: Nhóm thực hiện tổng hợp từ tài liệu môn học ITS và tài liệu kỹ thuật hệ thống.}} \\
+\endlastfoot
+ADAS & Advanced Driver Assistance Systems --- Hệ thống hỗ trợ lái xe nâng cao \\
+AI & Artificial Intelligence --- Trí tuệ nhân tạo \\
+ATMS & Advanced Traffic Management Systems --- Hệ thống quản lý giao thông tiên tiến \\
+AVI & Audio Video Interleave --- Định dạng tệp chứa video số \\
+CI & Continuous Integration --- Tích hợp và kiểm thử tự động liên tục \\
+CLI & Command-Line Interface --- Giao diện dòng lệnh \\
+CMC & Camera Motion Compensation --- Bù chuyển động camera (trong BoT-SORT) \\
+COCO & Common Objects in Context --- Bộ dữ liệu chuẩn nhận diện đối tượng \\
+CPU & Central Processing Unit --- Bộ xử lý trung tâm \\
+CSDL & Cơ sở dữ liệu \\
+CSV & Comma-Separated Values --- Định dạng tệp dữ liệu phân tách bằng dấu phẩy \\
+CUDA & Compute Unified Device Architecture --- Nền tảng tính toán song song trên GPU NVIDIA \\
+CV & Computer Vision --- Thị giác máy tính \\
+EMA & Exponential Moving Average --- Bộ lọc trung bình trượt hàm mũ \\
+FCD & Floating Car Data --- Dữ liệu phương tiện thăm dò di động \\
+FCW & Forward Collision Warning --- Cảnh báo va chạm phía trước \\
+FHWA & Federal Highway Administration --- Cục Quản lý Đường cao tốc Liên bang Hoa Kỳ \\
+FMCW & Frequency-Modulated Continuous Wave --- Radar sóng liên tục điều tần \\
+FNR & False Negative Rate --- Tỷ lệ bỏ sót cảnh báo \\
+FOV & Field of View --- Góc nhìn của ống kính camera \\
+FP16 & 16-bit Floating Point --- Định dạng số thực dấu phẩy động 16 bit \\
+FPR & False Positive Rate --- Tỷ lệ báo động giả \\
+FPS & Frames Per Second --- Số khung hình xử lý mỗi giây \\
+FSM & Finite State Machine --- Máy trạng thái hữu hạn \\
+GPS & Global Positioning System --- Hệ thống định vị toàn cầu \\
+GPU & Graphics Processing Unit --- Bộ xử lý đồ họa \\
+GT & Ground Truth --- Nhãn chuẩn tham chiếu thực tế \\
+HUD & Heads-Up Display --- Lớp thông tin hiển thị trực tiếp trên khung hình \\
+IDSW & Identity Switch --- Số lần đổi mã định danh đối tượng khi theo dõi \\
+INT8 & 8-bit Integer --- Định dạng lượng tử hóa số nguyên 8 bit \\
+IoU & Intersection over Union --- Tỷ số giao trên hợp giữa hai khung bao \\
+ISO & International Organization for Standardization --- Tổ chức Tiêu chuẩn hóa Quốc tế \\
+ITS & Intelligent Transportation Systems --- Hệ thống Giao thông Thông minh \\
+JPEG & Joint Photographic Experts Group --- Chuẩn nén ảnh tĩnh \\
+JSON & JavaScript Object Notation --- Định dạng trao đổi dữ liệu có cấu trúc \\
+KITTI & Karlsruhe Institute of Technology and Toyota Technological Institute --- Bộ dữ liệu chuẩn thị giác xe tự hành \\
+KPI & Key Performance Indicator --- Chỉ số đo lường hiệu năng trọng yếu \\
+LiDAR & Light Detection and Ranging --- Cảm biến đo khoảng cách bằng tia laser \\
+MAE & Mean Absolute Error --- Sai số tuyệt đối trung bình \\
+MD & Markdown --- Định dạng văn bản đánh dấu dùng xuất báo cáo \\
+MKV & Matroska Video --- Định dạng tệp chứa đa phương tiện mở \\
+MOT & Multi-Object Tracking --- Theo dõi đa đối tượng \\
+MOV & QuickTime Movie --- Định dạng tệp chứa video đa phương tiện \\
+MP4 & MPEG-4 Part 14 --- Định dạng tệp chứa video và âm thanh số \\
+MPS & Metal Performance Shaders --- Nền tảng tăng tốc GPU trên Apple Silicon \\
+NMS & Non-Maximum Suppression --- Thuật toán triệt tiêu khung bao trùng lặp \\
+OBD-II & On-Board Diagnostics II --- Cổng chẩn đoán và truy xuất thông số phương tiện \\
+Occ & Occupancy --- Độ chiếm dụng vùng dò theo thời gian \\
+ODD & Operational Design Domain --- Miền điều kiện vận hành thiết kế \\
+ONNX & Open Neural Network Exchange --- Định dạng chuẩn trao đổi mô hình mạng nơ-ron \\
+PCM & Pulse-Code Modulation --- Điều xung mã âm thanh số \\
+PRT & Perception-Reaction Time --- Thời gian nhận thức và phản ứng của người lái \\
+RAM & Random Access Memory --- Bộ nhớ truy cập ngẫu nhiên hệ thống \\
+RMSE & Root Mean Squared Error --- Căn bậc hai của sai số bình phương trung bình \\
+ROI & Region of Interest --- Vùng quan tâm (lọc làn đường mục tiêu) \\
+SAE & Society of Automotive Engineers --- Hiệp hội Kỹ sư Ô tô \\
+SMS & Space Mean Speed --- Tốc độ trung bình theo không gian ($v_s$) \\
+SRS & Software Requirements Specification --- Đặc tả yêu cầu phần mềm \\
+TMC & Traffic Management Center --- Trung tâm quản lý và điều hành giao thông \\
+TMS & Time Mean Speed --- Tốc độ trung bình theo thời gian ($v_t$) \\
+TTC & Time-to-Collision --- Thời gian dự kiến xảy ra va chạm \\
+UI & User Interface --- Giao diện người dùng \\
+V2N & Vehicle-to-Network --- Kết nối phương tiện với hạ tầng mạng \\
+VIP & Video Image Processor --- Thiết bị xử lý hình ảnh video giao thông \\
+VRAM & Video Random Access Memory --- Bộ nhớ đồ họa chuyên dụng trên GPU \\
+WAL & Write-Ahead Logging --- Cơ chế ghi nhật ký giao dịch trước của SQLite \\
+WAV & Waveform Audio File Format --- Định dạng tệp âm thanh số không nén \\
+YOLO & You Only Look Once --- Họ mô hình học sâu phát hiện đối tượng một giai đoạn \\
+\end{longtable}
+}
+
+% ------------------------------------------------------------------------------
+% CAC CHUONG NOI DUNG CHINH (DANH SO A RAP TU 1)
+% ------------------------------------------------------------------------------
+\clearpage
+\pagenumbering{arabic}
+\renewcommand{\thetable}{\thechapter.\arabic{table}}
+
+\include{chapters/ch1_tong_quan}
+\include{chapters/ch2_co_so_ly_thuyet}
+\include{chapters/ch3_thiet_ke_he_thong}
+\include{chapters/ch4_thuc_nghiem_danh_gia}
+\include{chapters/ch5_ket_luan}
+
+% ------------------------------------------------------------------------------
+% TAI LIEU THAM KHAO (BIBTEX)
+% ------------------------------------------------------------------------------
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+{\small\singlespacing
+\bibliographystyle{plain}
+\bibliography{references}
+}
+
+% ------------------------------------------------------------------------------
+% PHU LUC
+% ------------------------------------------------------------------------------
+\appendix
+\include{chapters/phu_luc}
+
+\end{document}

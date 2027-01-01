@@ -1,0 +1,283 @@
+\chapter{Phân tích và thiết kế hệ thống}
+\label{ch:thiet_ke}
+
+\section{Đặc tả yêu cầu và kiến trúc mô-đun hệ thống}
+\label{sec:yeu_cau_kien_truc}
+
+\subsection{Yêu cầu chức năng và phi chức năng}
+\label{subsec:fr_nfr}
+
+Hệ thống \textbf{HighwayGuard AI} được đặc tả chi tiết trong tài liệu SRS phiên bản 1.1.0 với 22 yêu cầu chức năng (FR-01 đến FR-22) và 10 yêu cầu phi chức năng (NFR-01 đến NFR-10), tóm gọn vào năm nhóm cốt lõi sau:
+\begin{itemize}
+    \item \textbf{Nhận diện, theo dõi và lọc mục tiêu:} Đọc chuẩn hóa video đầu vào (MP4/\allowbreak AVI/\allowbreak MOV/\allowbreak MKV) về khung $1280\times 720$, phát hiện bốn lớp phương tiện bằng YOLO11s, duy trì \texttt{track\_id} qua BoT-SORT (CMC)~\cite{ultralytics_yolo11, aharon2022_botsort}, chọn xe dẫn đầu gần nhất trong Trapezoid ROI và đếm phân bố ba vùng Trái --- Giữa --- Phải.
+    \item \textbf{Ước lượng khoảng cách và động học:} Tính khoảng cách Pinhole (\texttt{HEIGHT}/\texttt{WIDTH}) hoặc tùy chọn Depth Anything V2 Metric Outdoor~\cite{yang2024_depthanythingv2}, làm mượt chuỗi bằng bộ lọc Kalman 1 chiều~\cite{kalman1960} hoặc EMA, tính $v_{\mathrm{rel}}$ trên cửa sổ trượt 5 mẫu và $\text{TTC}$.
+    \item \textbf{Cảnh báo đa phương thức (Thị giác --- Âm thanh):} Phân cấp ba mức \texttt{SAFE}/\allowbreak\texttt{WARNING}/\allowbreak\texttt{DANGER} có Debounce, hiển thị viền và banner cảnh báo trên khung hình, phát âm thanh bíp tổng hợp thuần Python và hỗ trợ nhúng âm thanh vào tệp video \texttt{.mp4} xuất ra qua \texttt{ffmpeg} (tự dự phòng im lặng nếu thiếu \texttt{ffmpeg}).
+    \item \textbf{Lưu trữ, tra cứu và đánh giá định lượng:} Lưu sự kiện cảnh báo có cơ chế Cooldown vào cơ sở dữ liệu SQLite (chế độ WAL) kèm ảnh chụp JPEG, xuất tệp CSV an toàn chống tấn công công thức bảng tính, cung cấp giao diện web Streamlit và bộ công cụ CLI benchmark trên KITTI 3D cùng video dashcam.
+    \item \textbf{Phi chức năng và an toàn I/O:} Đạt $\ge 20\text{ FPS}$ trên GPU CUDA, $\text{MAE} \le 3{,}5\text{ m}$ trên KITTI, ổn định track $\ge 90\%$, $\text{FPR} < 5\%$; kiểm tra chặt cấu hình bất biến (\texttt{frozen=True}), chống tấn công duyệt đường dẫn (\textit{Path Traversal}), và bảo đảm toàn bộ 106 kiểm thử đơn vị chạy ngoại tuyến trên CPU.
+\end{itemize}
+
+\subsection{Kiến trúc tách lớp và luồng xử lý tổng thể}
+\label{subsec:kien_truc_pipeline}
+
+Mã nguồn dự án được tổ chức thành bốn gói độc lập trong thư mục \texttt{src/}, bảo đảm nguyên tắc tách biệt hoàn toàn giữa lõi tính toán thị giác --- động học với lớp giao diện người dùng:
+\begin{itemize}
+    \item \textbf{\texttt{src/core/}:} Lõi xử lý độc lập giao diện gồm \texttt{config.py}, \texttt{models.py}, \texttt{video\_\allowbreak io.py}, \texttt{detector.py}, \texttt{roi.py}, \texttt{distance.py}, \texttt{depth.py}, \texttt{smoothing.py}, \texttt{alerts.py}, \texttt{visualizer.py}, \texttt{audio.py}, \texttt{pipeline.py} và giao diện dòng lệnh \texttt{cli.py}.
+    \item \textbf{\texttt{src/storage/}:} Mô-đun \texttt{event\_store.py} quản lý cơ sở dữ liệu SQLite WAL, lưu ảnh JPEG snapshot và xuất tệp CSV an toàn.
+    \item \textbf{\texttt{src/app/}:} Tách lớp điều khiển \texttt{controller.py} khỏi giao diện Streamlit \texttt{dashboard.py} để dễ kiểm thử đơn vị.
+    \item \textbf{\texttt{src/eval/}:} Bộ công cụ đánh giá định lượng gồm \texttt{kitti.py}, \texttt{dashcam.py}, \texttt{report.py} và \texttt{cli.py}.
+\end{itemize}
+
+Luồng dữ liệu xuyên suốt từ khung hình video đầu vào đến hiển thị cảnh báo, lưu trữ bằng chứng và báo cáo đánh giá được trình bày tại Hình~\ref{fig:system_pipeline}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.95cm and 0.65cm,
+    blk/.style={rectangle, draw=black, line width=0.9pt, rounded corners=3pt, fill=gray!8, text width=3.75cm, minimum height=1.45cm, align=center, font=\footnotesize\bfseries},
+    outblk/.style={rectangle, draw=black, line width=0.9pt, rounded corners=3pt, fill=white, text width=3.75cm, minimum height=1.45cm, align=center, font=\footnotesize},
+    dbblk/.style={cylinder, shape border rotate=90, draw=black, line width=0.9pt, aspect=0.22, fill=gray!14, text width=3.55cm, minimum height=1.45cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2.3mm]}, line width=0.85pt, draw=black}
+]
+    % Hang 1 (Trai -> Phai): Thu nhan & Phat hien
+    \node[blk] (v) {Video Dashcam / KITTI\\{\normalfont\scriptsize (\texttt{VideoReader}, $1280\times 720$)}};
+    \node[blk, right=of v] (dt) {Phát hiện \& Theo dõi\\{\normalfont\scriptsize YOLO11s + BoT-SORT (CMC)}};
+    \node[blk, right=of dt] (roi) {Lọc làn \& Mật độ\\{\normalfont\scriptsize Trapezoid ROI \& 3 vùng L/C/R}};
+    \node[blk, right=of roi] (dist) {Ước lượng khoảng cách\\{\normalfont\scriptsize Pinhole (HEIGHT/WIDTH) / Depth V2}};
+
+    \draw[arr] (v) -- (dt);
+    \draw[arr] (dt) -- (roi);
+    \draw[arr] (roi) -- (dist);
+
+    % Hang 2 (Phai -> Trai): Loc nhieu, Canh bao, Truc quan & Giao dien
+    \node[blk, below=0.90cm of dist] (sm) {Khử nhiễu theo Track\\{\normalfont\scriptsize 1D Kalman Filter / EMA}};
+    \node[blk, left=of sm] (kin) {Động học \& Cảnh báo\\{\normalfont\scriptsize $v_{\mathrm{rel}}$, TTC, Luật OR, Debounce}};
+    \node[outblk, left=of kin] (vis) {\textbf{FrameVisualizer}\\Khung bao, HUD,\\Viền \& Banner động};
+    \node[outblk, left=of vis] (ui) {\textbf{CLI \& Web Dashboard}\\Streamlit Live, KPI,\\Biểu đồ, xuất MP4};
+
+    \draw[arr] (dist) -- (sm);
+    \draw[arr] (sm) -- (kin);
+    \draw[arr] (kin) -- (vis);
+    \draw[arr] (vis) -- (ui);
+
+    % Hang 3 (can cung cao do y, khong lech hang, khong cat mui ten)
+    \node[dbblk, below=1.05cm of kin] (db) {\textbf{SQLite WAL}\\Bảng \texttt{alert\_events},\\JPEG \& CSV an toàn};
+    \node[outblk] (aud) at (vis |- db) {\textbf{AudioCueScheduler}\\Bíp PCM 880/1320 Hz\\\& FFmpeg MP4 Mux};
+    \node[outblk] (ev) at (sm |- db) {\textbf{Evaluation CLI}\\Báo cáo KITTI \&\\Dashcam (MD/JSON/CSV)};
+
+    % Ket noi Hang 2 -> Hang 3
+    \draw[arr] (kin.south) -- (db.north);
+    \draw[arr] ([xshift=-1.0cm]kin.south) -- ++(0,-0.45) -| (aud.north);
+    \draw[arr] ([xshift=1.0cm]kin.south) -- ++(0,-0.45) -| (ev.north);
+
+    % Ket noi Am thanh & CSDL ve CLI/Dashboard (di thap duoi toan bo hang 3)
+    \draw[arr] (aud.west) -| ([xshift=0.45cm]ui.south);
+    \draw[arr] (db.south) -- ++(0,-0.55) -| ([xshift=-0.45cm]ui.south);
+\end{tikzpicture}%
+}
+\caption{Sơ đồ luồng xử lý tổng thể của kiến trúc hệ thống HighwayGuard AI}
+\label{fig:system_pipeline}
+\figuresource{Nhóm thực hiện xây dựng theo kiến trúc mã nguồn trong thư mục \texttt{src/} và tài liệu SRS v1.1.0.}
+\end{figure}
+
+Sự ánh xạ giữa kiến trúc phần mềm với bốn thành phần hệ thống quan trắc ITS đã nêu tại Chương~\ref{ch:co_so_ly_thuyet} được tổng hợp tại Bảng~\ref{tab:anh_xa_its}.
+
+\begin{table}[htbp]
+\centering
+\caption{Ánh xạ kiến trúc HighwayGuard AI vào bốn thành phần quan trắc giao thông ITS}
+\label{tab:anh_xa_its}
+{\small\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{3.2cm}P{4.2cm}L@{}}
+\toprule
+\textbf{Thành phần ITS} & \textbf{Mô-đun hiện thực} & \textbf{Vai trò cụ thể trong hệ thống} \\
+\midrule
+Dò tìm (\textit{Detection}) & Camera hành trình, \texttt{detector.py}, \texttt{roi.py} & Thu nhận khung hình liên tục, phát hiện 4 lớp xe, gán \texttt{track\_\allowbreak id} chống rung và chọn xe dẫn đầu \\
+\addlinespace[2pt]
+Phần cứng (\textit{Hardware}) & PC/Laptop GPU CUDA (\texttt{resolve\_\allowbreak device}) & Thực thi suy luận thời gian thực theo thứ tự ưu tiên \texttt{cuda} $\to$ \texttt{mps} $\to$ \texttt{cpu} \\
+\addlinespace[2pt]
+Phần mềm (\textit{Software}) & \texttt{src/core/}, \texttt{src/app/}, \texttt{src/eval/} & Ước lượng khoảng cách, làm mượt Kalman, tính $v_{\mathrm{rel}}$/TTC, cảnh báo thị giác --- âm thanh và hiển thị Dashboard \\
+\addlinespace[2pt]
+Hệ thống thông tin & \texttt{src/storage/}, SQLite WAL, JPEG, CSV & Ghi nhận sự kiện cảnh báo có chống trùng lặp, tra cứu lịch sử kèm bằng chứng hình ảnh và xuất báo cáo CSV \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Nhóm thực hiện tổng hợp theo khung lý thuyết ITS~\cite{vanhongtan2006, levanquocanh_lec02} và mã nguồn dự án.}
+\end{table}
+
+\section{Thiết kế thuật toán lõi và bộ tham số cấu hình}
+\label{sec:thuat_toan_tham_so}
+
+\subsection{Bộ tham số cấu hình chuẩn hóa}
+\label{subsec:bang_tham_so}
+
+Toàn bộ hằng số vận hành của hệ thống được tập trung trong tệp \texttt{src/core/config.py} bằng các lớp dữ liệu bất biến (\texttt{PipelineConfig}, \texttt{CameraConfig}, \texttt{AlertThresholds}, \texttt{AudioAlertConfig}) có kiểm tra miền giá trị ngay khi khởi tạo. Bảng~\ref{tab:tham_so_he_thong} trình bày đầy đủ các tham số mặc định đang áp dụng.
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng tổng hợp các tham số cấu hình mặc định trong \texttt{src/core/config.py}}
+\label{tab:tham_so_he_thong}
+{\footnotesize\singlespacing
+\begin{tabularx}{\linewidth}{@{}P{2.7cm}P{4.6cm}L@{}}
+\toprule
+\textbf{Phân nhóm} & \textbf{Tham số} & \textbf{Giá trị mặc định và ý nghĩa} \\
+\midrule
+Phát hiện \& Video & \texttt{model\_\allowbreak path} / \texttt{tracker\_\allowbreak config} & \texttt{yolo11s.pt} (trọng số COCO) / \texttt{botsort.yaml} \\
+ & Khung xử lý / \texttt{imgsz} & $1280\times 720\text{ px}$ / đầu vào suy luận $640\text{ px}$ \\
+ & \texttt{conf\_\allowbreak threshold} / \texttt{iou\_\allowbreak threshold} & Ngưỡng tin cậy $0{,}35$ / ngưỡng NMS $0{,}45$ \\
+\addlinespace[3pt]
+ROI \& Mật độ & \texttt{roi\_\allowbreak polygon\_\allowbreak ratios} & $(0{,}15;\,0{,}95)$, $(0{,}42;\,0{,}58)$, $(0{,}58;\,0{,}58)$, $(0{,}85;\,0{,}95)$ \\
+ & \texttt{region\_\allowbreak split\_\allowbreak ratios} & $(0{,}33;\,0{,}67)$ theo hoành độ điểm đáy giữa khung bao \\
+\addlinespace[3pt]
+Camera \& Pinhole & \texttt{pinhole\_\allowbreak mode} / \texttt{fov\_\allowbreak deg} & \texttt{height} / $70{,}0^\circ$ (\texttt{focal\_\allowbreak length\_\allowbreak px = None}) \\
+ & Chiều cao chuẩn $H_{\mathrm{real}}$ & Car $1{,}50\text{ m}$; Motorcycle $1{,}10\text{ m}$; Bus $3{,}10\text{ m}$; Truck $3{,}30\text{ m}$ \\
+ & Chiều rộng chuẩn $W_{\mathrm{real}}$ & Car $1{,}80\text{ m}$; Motorcycle $0{,}80\text{ m}$; Bus $2{,}50\text{ m}$; Truck $2{,}50\text{ m}$ \\
+ & Giới hạn khoảng cách & Kẹp giá trị đầu ra trong đoạn $[0{,}5;\; 200{,}0]\text{ m}$ \\
+\addlinespace[3pt]
+Khử nhiễu \& Depth & \texttt{smoother\_\allowbreak mode} / \texttt{max\_\allowbreak stale\_\allowbreak frames} & \texttt{kalman} (tùy chọn \texttt{ema}, $\alpha = 0{,}35$) / giữ track tối đa $30$ khung \\
+ & \texttt{depth\_\allowbreak model\_\allowbreak id} & \texttt{depth-\allowbreak anything/\allowbreak Depth-\allowbreak Anything-\allowbreak V2-\allowbreak Metric-\allowbreak Outdoor-\allowbreak Small-\allowbreak hf} (crop $0{,}50$, stride $1$) \\
+\addlinespace[3pt]
+Động học \& FCW & Ngưỡng \texttt{WARNING} & $d < 25{,}0\text{ m}$ \textbf{hoặc} $\text{TTC} < 4{,}0\text{ s}$ \\
+ & Ngưỡng \texttt{DANGER} & $d < 12{,}0\text{ m}$ \textbf{hoặc} $\text{TTC} < 2{,}2\text{ s}$ \\
+ & \texttt{window\_\allowbreak size} / \texttt{min\_\allowbreak closing\_\allowbreak speed\_\allowbreak mps} & $5$ mẫu gần nhất / tính TTC khi $v_{\mathrm{rel}} > 0{,}5\text{ m/s}$ \\
+ & \texttt{debounce\_\allowbreak frames} / \texttt{cooldown\_\allowbreak sec} & $3$ khung hình cho mỗi bậc tăng / $4{,}0\text{ s}$ chống trùng lặp nhật ký \\
+\addlinespace[3pt]
+Thị giác \& Âm thanh & \texttt{enable\_\allowbreak alert\_\allowbreak overlay} & Bật mặc định (viền $8\text{ px}$ WARNING; $14\text{ px}$ nhấp nháy $2\text{ Hz}$ DANGER) \\
+ & \texttt{AudioAlertConfig} & $22050\text{ Hz}$, biên độ $0{,}65$; WARNING $880\text{ Hz}$ ($2{,}5\text{ s}$); DANGER $1320\text{ Hz}$ ($1{,}2\text{ s}$) \\
+\bottomrule
+\end{tabularx}
+}
+\tablesource{Trích xuất trực tiếp từ tệp \texttt{src/core/config.py} và \texttt{src/core/distance.py} của mã nguồn.}
+\end{table}
+
+\subsection{Thuật toán chọn xe dẫn đầu, ước lượng khoảng cách và chống báo giả}
+\label{subsec:thuat_toan_core}
+
+Trong mô-đun \texttt{src/core/roi.py}, toàn bộ phương tiện phát hiện được quy đổi tọa độ về khung $1280\times 720$ và phân loại đồng thời hai nhiệm vụ:
+\begin{enumerate}
+    \item \textbf{Đếm phân bố 3 vùng ngang:} Dựa trên hoành độ chuẩn hóa $x_c / W$ của điểm đáy giữa khung bao so với cặp ngưỡng $(0{,}33;\; 0{,}67)$ để tăng bộ đếm vùng Trái, Giữa hoặc Phải.
+    \item \textbf{Chọn xe dẫn đầu (\texttt{lead\_vehicle}):} Sử dụng \texttt{supervision.\allowbreak PolygonZone} với điểm neo \texttt{BOTTOM\_CENTER} kiểm tra các phương tiện nằm bên trong hình thang ROI. Phương tiện có tọa độ cạnh đáy lớn nhất ($y_2$ lớn nhất --- tức gần mũi xe nhất trong phối cảnh đường phẳng; nếu bằng nhau chọn khung bao có chiều cao lớn hơn) được chọn làm \texttt{lead\_vehicle}.
+\end{enumerate}
+
+Đoạn mã~\ref{lst:pinhole_focal} trích lược logic cốt lõi tính tiêu cự hiệu dụng và ước lượng khoảng cách từ tệp \texttt{src/\allowbreak core/\allowbreak distance.py} (lược bỏ phần kiểm tra kiểu dữ liệu đầu vào), phản ánh nhất quán Công thức~\eqref{eq:pinhole_height} và~\eqref{eq:focal_fov}.
+
+\begin{lstlisting}[float=htbp, language=Python, caption={Logic tính tiêu cự hiệu dụng và ước lượng khoảng cách Pinhole trong \texttt{src/core/distance.py}}, label={lst:pinhole_focal}]
+def effective_focal_length_px(
+    self, frame_width: int, frame_height: int
+) -> float:
+    if self._camera.focal_length_px is not None:
+        return self._camera.focal_length_px
+
+    dim_px = (
+        float(frame_height)
+        if self._camera.pinhole_mode == PinholeMode.HEIGHT
+        else float(frame_width)
+    )
+    half_fov = math.radians(self._camera.fov_deg) / 2.0
+    return dim_px / (2.0 * math.tan(half_fov))
+
+def estimate(
+    self, vehicle: TrackedVehicle,
+    frame_width: int, frame_height: int,
+) -> Optional[float]:
+    f_px = self.effective_focal_length_px(
+        frame_width, frame_height
+    )
+    dims = self._dimensions.get(vehicle.vehicle_class)
+    if dims is None:
+        return None
+    if self._camera.pinhole_mode == PinholeMode.HEIGHT:
+        ref_m, px_ext = dims.height_m, vehicle.bbox.height
+    else:
+        ref_m, px_ext = dims.width_m, vehicle.bbox.width
+    if not math.isfinite(px_ext) or px_ext < MIN_PIXEL_EXTENT:
+        return None
+    raw_d = (ref_m * f_px) / px_ext
+    return min(max(raw_d, MIN_DISTANCE_M), MAX_DISTANCE_M)
+\end{lstlisting}
+
+Sau bước làm mượt khoảng cách bằng bộ lọc Kalman (giữ trạng thái tối đa $30$ khung hình khi xe bị che khuất tạm thời), mô-đun \texttt{CollisionAlertEngine} (\texttt{src/\allowbreak core/\allowbreak alerts.py}) thực thi đồng thời cơ chế \textbf{Debounce} (chống báo động giả khi leo thang) và \textbf{Event Cooldown} (chống ghi trùng nhật ký vào SQLite). Cần phân biệt rõ: \texttt{cooldown\_\allowbreak sec = 4,0 s} được áp dụng \textbf{theo từng \texttt{track\_id}} chỉ cho việc phát sinh bản ghi sự kiện lưu trữ và chụp ảnh snapshot, không ngăn cản việc hiển thị cảnh báo trực tiếp trên khung hình; đặc biệt khi mức rủi ro tăng cấp (\texttt{WARNING} $\to$ \texttt{DANGER}), sự kiện được ghi nhận ngay lập tức mà không chờ hết chu kỳ cooldown. Logic trích lược của cả ba cơ chế được thể hiện tại Đoạn mã~\ref{lst:alert_debounce}.
+
+\begin{lstlisting}[float=htbp, language=Python, caption={Logic phân cấp rủi ro OR, Debounce leo thang và Cooldown trong \texttt{src/core/alerts.py}}, label={lst:alert_debounce}]
+def _classify_raw_risk(
+    self, d_m: float, ttc_sec: Optional[float]
+) -> AlertLevel:
+    thr = self._thresholds
+    if d_m < thr.danger_distance_m or (
+        ttc_sec is not None and ttc_sec < thr.danger_ttc_sec
+    ):
+        return AlertLevel.DANGER
+    if d_m < thr.warning_distance_m or (
+        ttc_sec is not None and ttc_sec < thr.warning_ttc_sec
+    ):
+        return AlertLevel.WARNING
+    return AlertLevel.SAFE
+
+def _update_debounced_state(
+    self, raw_risk: AlertLevel
+) -> AlertLevel:
+    cur_sev = _SEVERITY_ORDER[self._current_level]
+    raw_sev = _SEVERITY_ORDER[raw_risk]
+    if raw_sev <= cur_sev:
+        self._current_level = raw_risk
+        self._escalation_streak = 0
+        return self._current_level
+
+    self._escalation_streak += 1
+    need = self._thresholds.debounce_frames
+    if self._escalation_streak >= need:
+        if self._current_level == AlertLevel.SAFE:
+            self._current_level = AlertLevel.WARNING
+        else:
+            self._current_level = AlertLevel.DANGER
+        self._escalation_streak = 0
+    return self._current_level
+
+# Event cooldown check inside evaluate() (per track_id):
+last = self._last_emitted.get(lead_vehicle.track_id)
+should_emit = (
+    last is None
+    or _SEVERITY_ORDER[alert_level] > _SEVERITY_ORDER[last[0]]
+    or (ts - last[1]) >= self._thresholds.cooldown_sec
+)
+\end{lstlisting}
+
+\section{Thiết kế cảnh báo thị giác --- âm thanh, giao diện và lưu trữ}
+\label{sec:giao_dien_luu_tru}
+
+\subsection{Cảnh báo thị giác động và âm thanh tổng hợp thuần Python}
+\label{subsec:visual_audio_alerts}
+
+Nhằm tăng tính trực quan của hệ thống FCW mà vẫn bảo toàn tốc độ khung hình, mô-đun \texttt{src/core/visualizer.py} và \texttt{src/core/audio.py} cung cấp hai kênh cảnh báo có thể bật/tắt độc lập:
+\begin{itemize}
+    \item \textbf{Lớp phủ thị giác động (\texttt{enable\_alert\_overlay}):} Đổi màu khung bao xe dẫn đầu và vùng ROI theo cấp độ rủi ro (\texttt{SAFE}: xanh lục lam; \texttt{WARNING}: vàng cam kèm viền khung tĩnh $8\text{ px}$ và banner mép trên; \texttt{DANGER}: đỏ đậm kèm viền $14\text{ px}$ nhấp nháy tất định tần số $\approx 2\text{ Hz}$ theo dấu thời gian video). Việc vẽ viền thực hiện trực tiếp trên bốn dải mép ảnh để chi phí tính toán nhỏ hơn $1\text{ ms/frame}$.
+    \item \textbf{Tổng hợp âm thanh bíp thuần Python (\texttt{enable\_audio\_alerts}):} Sử dụng NumPy tổng hợp trực tiếp sóng âm PCM 16-bit đơn kênh pha trộn hài bậc hai kèm cửa sổ Hann làm mịn đầu --- cuối ($8\text{ ms}$) chống tiếng nổ âm: mức \texttt{WARNING} phát 1 tiếng bíp $880\text{ Hz}$ dài $180\text{ ms}$, mức \texttt{DANGER} phát chuỗi 3 tiếng bíp liên tiếp $1320\text{ Hz}$ ($3 \times 110\text{ ms}$, cách nhau $70\text{ ms}$). Lớp \texttt{AudioCueScheduler} giới hạn tần suất lặp ($2{,}5\text{ s}$ cho \texttt{WARNING} và $1{,}2\text{ s}$ cho \texttt{DANGER}, phát ngay khi leo thang), hỗ trợ phát trực tiếp trên trình duyệt Streamlit và ghép thành track âm thanh vào tệp \texttt{.mp4} xuất ra qua lệnh \texttt{ffmpeg} (\texttt{-c:v copy -c:a aac}) với cơ chế giữ nguyên video im lặng hợp lệ nếu máy chưa cài \texttt{ffmpeg}.
+\end{itemize}
+
+\subsection{Lược đồ cơ sở dữ liệu SQLite và bảo mật xuất báo cáo}
+\label{subsec:sqlite_schema}
+
+Phân hệ lưu trữ \texttt{src/\allowbreak storage/\allowbreak event\_\allowbreak store.py} khởi tạo cơ sở dữ liệu SQLite ở chế độ ghi nhật ký trước (WAL, \texttt{busy\_\allowbreak timeout = 5000 ms}) với bảng chính \texttt{alert\_\allowbreak events} gồm 13 cột và hai chỉ mục phục vụ truy vấn nhanh theo phiên và mức độ cảnh báo (Đoạn mã~\ref{lst:sqlite_schema}). Mỗi sự kiện lưu kèm ảnh chụp JPEG độ phân giải chuẩn hóa trong thư mục \texttt{outputs/\allowbreak snapshots/\allowbreak <session\_\allowbreak id>/}. Khi người dùng xuất tệp CSV trên tab \textit{Alert History \& Export} của giao diện Streamlit, toàn bộ chuỗi văn bản được kiểm tra vô hiệu hóa các ký tự mở đầu công thức bảng tính (\texttt{=}, \texttt{+}, \texttt{-}, \texttt{@}) chống lỗ hổng \textit{CSV Formula Injection}, đồng thời kiểm soát đường dẫn an toàn chống \textit{Path Traversal}.
+
+\begin{lstlisting}[float=htbp, language=SQL, caption={Lược đồ bảng \texttt{alert\_events} và các chỉ mục SQLite trong \texttt{src/storage/event\_store.py}}, label={lst:sqlite_schema}]
+CREATE TABLE IF NOT EXISTS alert_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    video_name TEXT NOT NULL,
+    frame_index INTEGER NOT NULL,
+    timestamp_sec REAL NOT NULL,
+    track_id INTEGER NOT NULL,
+    vehicle_class TEXT NOT NULL,
+    alert_level TEXT NOT NULL,
+    distance_m REAL NOT NULL,
+    relative_velocity_mps REAL NOT NULL,
+    ttc_sec REAL,
+    snapshot_path TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_alert_events_session_frame
+    ON alert_events (session_id, frame_index);
+
+CREATE INDEX IF NOT EXISTS idx_alert_events_level
+    ON alert_events (alert_level);
+\end{lstlisting}
